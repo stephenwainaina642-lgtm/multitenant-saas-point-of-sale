@@ -5,6 +5,7 @@ import { requirePlatformAdmin, platformLogin, type PlatformRequest } from "./pla
 import { createInvite, listInvites, revokeInvite } from "./invites.js";
 import * as quotes from "./quotes.js";
 import * as billing from "./billing.js";
+import { platformMpesaStatus } from "./platform-mpesa.js";
 import { auditTrail, deleteBusiness, eraseBusiness, restoreBusiness, overview, resetOwnerAccess, setBusinessActive, setBusinessApproval, setBusinessModules, setBusinessPackage } from "./platform.service.js";
 import { MODULE_INFO, PACKAGE_INFO } from "../lib/packages.js";
 
@@ -84,6 +85,7 @@ router.put("/plans/:id", wrap(async (req, res) => ok(res, await billing.updatePl
 router.post("/plans/:id/archive", wrap(async (req, res) => ok(res, await billing.archivePlan(req.admin!.id, idParam(req), true))));
 router.post("/plans/:id/unarchive", wrap(async (req, res) => ok(res, await billing.archivePlan(req.admin!.id, idParam(req), false))));
 router.delete("/plans/:id", wrap(async (req, res) => { await billing.deletePlan(req.admin!.id, idParam(req)); ok(res, null); }));
+router.get("/payments-config", wrap(async (_req, res) => ok(res, platformMpesaStatus())));
 router.get("/subscriptions", wrap(async (_req, res) => ok(res, await billing.listSubscriptions())));
 router.get("/businesses/:id/subscription", wrap(async (req, res) => ok(res, await billing.subscriptionDetail(idParam(req)))));
 router.post("/businesses/:id/subscription", wrap(async (req, res) => ok(res, await billing.assignPlan(req.admin!.id, idParam(req), req.body ?? {}))));

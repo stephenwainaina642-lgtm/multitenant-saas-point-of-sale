@@ -186,8 +186,10 @@ export function PaymentsTab({ token, onChanged }: { token: string; onChanged?: (
   const [status, setStatus] = useState("pending");
   const [error, setError] = useState("");
   const [ask, setAsk] = useState<{ pay: Pay; kind: "approve" | "reject" | "refund" } | null>(null);
+  const [cfg, setCfg] = useState<{ configured: boolean; environment: string | null; type: string | null; shortcodeEnd: string | null; callbackReady: boolean; missing: string[] } | null>(null);
   const load = useCallback(async () => { try { setRows((await apiRequest<Pay[]>(`/platform/payments${status ? `?status=${status}` : ""}`, { token })).data ?? []); setError(""); } catch (e) { setError(msg(e)); } }, [token, status]);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => { apiRequest<NonNullable<typeof cfg>>("/platform/payments-config", { token }).then((r) => setCfg(r.data ?? null)).catch(() => setCfg(null)); }, [token]);
   const copy = { approve: ["Approve this payment", "Adds the paid time to the subscription, switches it on and issues a receipt number. Do this only when you have seen the money.", "Approve payment"], reject: ["Reject this payment", "Nothing is added to the subscription. The reference can be recorded again.", "Reject payment"], refund: ["Mark as refunded", "Records that the money was given back. It does not take paid time away: use Suspend or Cancel on the business if access should end.", "Mark refunded"] } as const;
   return (
     <div style={{ display: "grid", gap: 12 }}>
@@ -197,6 +199,13 @@ export function PaymentsTab({ token, onChanged }: { token: string; onChanged?: (
         </select>
         <small style={{ color: "#6b7a70" }}>Record a payment from a business's Subscription screen. Money only counts once it is approved.</small>
       </div>
+      {cfg && (
+        <div style={{ ...card, fontSize: 13, background: cfg.configured && cfg.callbackReady ? "#f4f8f5" : "#fff8e8" }}>
+          <strong>M-Pesa for subscription payments: {cfg.configured ? `connected (${cfg.environment}, ${cfg.type} ending ${cfg.shortcodeEnd})` : "not set up"}</strong>
+          {cfg.configured && !cfg.callbackReady && <div style={{ color: "#8a5a00" }}>The server's public HTTPS address (PUBLIC_API_URL) is not set, so Safaricom cannot call back.</div>}
+          {!cfg.configured && <div style={{ color: "#52625a" }}>Owners cannot pay by M-Pesa yet. Set these on the server (Render → Environment), never in the browser: {cfg.missing.join(", ")}. Optional: PLATFORM_MPESA_ENV (sandbox or production), PLATFORM_MPESA_TYPE (paybill or till), PLATFORM_MPESA_TILL.</div>}
+        </div>
+      )}
       {error && <p style={{ color: "#b3412f", margin: 0 }}>{error}</p>}
       <div style={{ ...card, padding: 0, overflowX: "auto" }}>
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
