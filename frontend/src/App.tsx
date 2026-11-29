@@ -23,6 +23,7 @@ import IntegrationsWorkspace from "./IntegrationsWorkspace";
 import ChangePasswordPanel from "./ChangePasswordPanel";
 import OfflineSigninPanel from "./OfflineSigninPanel";
 import { SubscriptionBanner, SubscriptionPanel } from "./SubscriptionNotice";
+import { SupportPanel } from "./SupportPanel";
 import { forgetOfflineUser, removeEntry, syncOfflineSignin } from "./offlineSigninStore";
 import EmployeesWorkspace from "./EmployeesWorkspace";
 import { ApiError, apiRequest } from "./api/client";
@@ -391,6 +392,7 @@ function App() {
               <BusinessSettingsWorkspace />
               <div className="settings-workspace"><IntegrationsWorkspace /></div>
               <SubscriptionPanel />
+              <SupportPanel />
               <ChangePasswordPanel />
               <OfflineSigninPanel />
             </>
