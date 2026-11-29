@@ -263,4 +263,22 @@ describe("plans, subscriptions and manual payments", () => {
     const subs = await query<{ n: number }>(`select count(*)::int as n from platform_subscriptions where business_id = $1`, [t.businessId]);
     expect(subs[0]!.n).toBe(0);
   });
+
+  it("adds the standard price list once, with the brochure prices, and leaves existing plans alone", async () => {
+    await A("PUT", `/plans/${planId}`, { name: "Existing plan, edited by hand" }); // untouched by the installer
+    const first = await A("POST", "/plans/standard");
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
+    expect(first.body.data.added.length + first.body.data.skipped).toBe(6);
+    const again = await A("POST", "/plans/standard");
+    expect(again.body.data.added).toEqual([]);
+    const plans = (await A("GET", "/plans")).body.data as { code: string; monthlyPrice: number | null; annualPrice: number | null; oneTimePrice: number | null; maxBranches: number | null }[];
+    const by = (c: string) => plans.find((x) => x.code === c)!;
+    expect(by("starter").monthlyPrice).toBe(2500); // an earlier test made a "starter" plan at 2,500: the installer must not overwrite it
+    expect(first.body.data.skipped).toBeGreaterThanOrEqual(1);
+    expect([by("business").monthlyPrice, by("business").annualPrice]).toEqual([4000, 40000]);
+    expect(by("enterprise").monthlyPrice).toBe(9500);
+    expect(by("enterprise").maxBranches).toBeNull();
+    expect([by("local-starter").oneTimePrice, by("local-business").oneTimePrice, by("local-enterprise").oneTimePrice]).toEqual([60000, 95000, 180000]);
+    expect(plans.some((x) => x.code && (x as any).name === "Existing plan, edited by hand")).toBe(true);
+  });
 });

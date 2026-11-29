@@ -83,6 +83,7 @@ router.post("/quotes/:id/duplicate", wrap(async (req, res) => ok(res, await quot
 // ---- plans, subscriptions and manual payments ----
 router.get("/plans", wrap(async (_req, res) => ok(res, await billing.listPlans())));
 router.post("/plans", wrap(async (req, res) => ok(res, await billing.createPlan(req.admin!.id, req.body ?? {}), 201)));
+router.post("/plans/standard", wrap(async (req, res) => ok(res, await billing.installStandardPlans(req.admin!.id))));
 router.put("/plans/:id", wrap(async (req, res) => ok(res, await billing.updatePlan(req.admin!.id, idParam(req), req.body ?? {}))));
 router.post("/plans/:id/archive", wrap(async (req, res) => ok(res, await billing.archivePlan(req.admin!.id, idParam(req), true))));
 router.post("/plans/:id/unarchive", wrap(async (req, res) => ok(res, await billing.archivePlan(req.admin!.id, idParam(req), false))));
