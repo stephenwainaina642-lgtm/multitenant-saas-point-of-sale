@@ -123,6 +123,7 @@ export function PlansTab({ token }: { token: string }) {
     <div style={{ display: "grid", gap: 12 }}>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
         <button style={primary} onClick={() => setEditing({ id: null, form: blank })}>New plan</button>
+        <button style={small} disabled={busy} title="Adds Starter, Business, Enterprise and the three local licences. Plans you already have are not changed." onClick={async () => { setBusy(true); setError(""); try { await apiRequest("/platform/plans/standard", { method: "POST", token }); await load(); } catch (e) { setError(msg(e)); } finally { setBusy(false); } }}>Add the standard nexaPOS plans</button>
         <label style={{ fontSize: 13 }}><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Show archived</label>
         <small style={{ color: "#6b7a70" }}>Plans are copied onto a customer when assigned. Editing a plan never changes customers already on it.</small>
       </div>

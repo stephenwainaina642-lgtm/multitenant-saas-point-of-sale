@@ -125,6 +125,28 @@ export async function createPlan(adminId: bigint, body: Record<string, unknown>)
   }
 }
 
+/** The nexaPOS price list (Kenya launch prices). Plans already present, by code, are left untouched. */
+export const STANDARD_PLANS: Record<string, unknown>[] = [
+  { code: "starter", name: "Starter", description: "One location, one POS terminal. Sales, stock, customers, basic reports.", monthlyPrice: 2000, annualPrice: 20000, installationFee: 3000, trainingFee: 3000, trialDays: 14, maxBranches: 1, maxEmployees: 3, modules: [] },
+  { code: "business", name: "Business", description: "Starter plus purchasing, expenses, customer credit, roles and advanced reports.", monthlyPrice: 4000, annualPrice: 40000, installationFee: 7500, trainingFee: 6000, trialDays: 14, maxBranches: 1, maxEmployees: 10, modules: ["purchasing", "documents"] },
+  { code: "enterprise", name: "Enterprise", description: "Multi-branch management and priority support. Price is per location: set the agreed price for each customer.", monthlyPrice: 9500, annualPrice: 95000, installationFee: 25000, trainingFee: 6000, trialDays: 0, modules: ["purchasing", "documents"] },
+  { code: "local-starter", name: "Local Starter licence", description: "One-time licence: one shop, one terminal.", oneTimePrice: 60000, installationFee: 7500, trainingFee: 3000, trialDays: 0, maxBranches: 1, maxEmployees: 3, modules: [] },
+  { code: "local-business", name: "Local Business licence", description: "One-time licence: one location, up to three terminals.", oneTimePrice: 95000, installationFee: 10000, trainingFee: 6000, trialDays: 0, maxBranches: 1, maxEmployees: 10, modules: ["purchasing", "documents"] },
+  { code: "local-enterprise", name: "Local Enterprise licence", description: "One-time licence from this price: custom, multi-terminal or multi-site scope.", oneTimePrice: 180000, installationFee: 25000, trainingFee: 6000, trialDays: 0, modules: ["purchasing", "documents"] },
+];
+
+/** Adds the standard plans that do not exist yet. Never changes or removes an existing plan. */
+export async function installStandardPlans(adminId: bigint) {
+  const have = new Set((await prisma.platformPlan.findMany({ select: { code: true } })).map((p) => p.code));
+  const added: string[] = [];
+  for (const plan of STANDARD_PLANS) {
+    if (have.has(plan.code as string)) continue;
+    await createPlan(adminId, { ...plan });
+    added.push(plan.name as string);
+  }
+  return { added, skipped: STANDARD_PLANS.length - added.length };
+}
+
 async function planByPublicId(idText: string) {
   const publicId = requirePublicId(idText, "A valid plan ID is required");
   const p = await prisma.platformPlan.findUnique({ where: { publicId } });
