@@ -63,3 +63,8 @@ Additive migrations only; backup before each; no existing business data changed;
 **Not in Phase 1 (by design):** provider payments (Daraja/Pesapal for nexaPOS's own account), automatic reminders and scheduled transitions, customer links and portal, revenue charts, installation/training tracking, tickets, platform staff roles, licensing. A plan's features today are the existing four modules plus the two limits; terminal count, API access and similar entitlements have nothing to enforce yet and are not offered.
 
 **To deploy:** back up, run `npx prisma migrate deploy --config prisma7.config.ts` (adds 4 tables, 1 sequence, changes nothing existing), redeploy Render manually, let Vercel redeploy.
+
+
+## 6. Phase 3, first part: nexaPOS's own M-Pesa STK (2026-11-29)
+
+Owners can pay their subscription by M-Pesa from Settings > Subscription (amount decided by the server; confirmed by Safaricom's own status query; approved once; held for a person when anything is unclear). The platform's credentials are server environment variables only; see `docs/platform-mpesa.md`. Super Admin > Payments shows whether it is set up. Tested against a fake Safaricom (success, cancelled, duplicate and forged callbacks, amount mismatch, reused receipt, rate limit, isolation) and in a browser. **Not yet tested against real Safaricom: that needs your credentials set on Render, sandbox first.** Pesapal checkout for the platform is not built yet.

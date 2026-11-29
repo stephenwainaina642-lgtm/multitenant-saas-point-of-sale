@@ -395,13 +395,13 @@ export async function recordPayment(adminId: bigint, businessIdText: string, bod
  * The only way paid time is added. Safe to call twice: the first call claims the payment (pending -> approved in one
  * statement) and a second one finds nothing to claim, so a double click or a retry can never extend the period twice.
  */
-export async function approvePayment(adminId: bigint, paymentIdText: string, reasonIn: unknown) {
+export async function approvePayment(adminId: bigint | null, paymentIdText: string, reasonIn: unknown, opts: { reference?: string } = {}) {
   const reason = cleanReason(reasonIn);
   const publicId = requirePublicId(paymentIdText, "A valid payment ID is required");
   const out = await prisma.$transaction(async (tx) => {
     const p = await tx.platformPayment.findUnique({ where: { publicId } });
     if (!p) throw new AppError(404, "Payment not found");
-    const claimed = await tx.platformPayment.updateMany({ where: { id: p.id, status: "pending" }, data: { status: "approved", decidedBy: adminId, decidedAt: new Date(), decisionReason: reason } });
+    const claimed = await tx.platformPayment.updateMany({ where: { id: p.id, status: "pending" }, data: { status: "approved", decidedBy: adminId, decidedAt: new Date(), decisionReason: reason, ...(opts.reference ? { reference: opts.reference } : {}) } });
     if (claimed.count === 0) throw new AppError(409, `This payment is already ${p.status}`);
     // Serialise with any other change to the same subscription.
     const locked = await tx.$queryRaw<{ id: bigint }[]>`select id from platform_subscriptions where business_id = ${p.businessId} for update`;

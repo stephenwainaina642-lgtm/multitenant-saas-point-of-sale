@@ -209,5 +209,5 @@ export async function auditTrail(limit = 100) {
   const rows = await prisma.platformAuditLog.findMany({ orderBy: { createdAt: "desc" }, take: Math.min(Math.max(limit, 1), 500), include: { admin: { select: { name: true } } } });
   const bizIds = [...new Set(rows.map((r) => r.businessId).filter((v): v is bigint => v !== null))];
   const pub = new Map((await prisma.business.findMany({ where: { id: { in: bizIds } }, select: { id: true, publicId: true } })).map((b) => [b.id, b.publicId]));
-  return rows.map((r) => ({ id: r.id.toString(), action: r.action, businessId: r.businessId ? pub.get(r.businessId) ?? null : null, reason: r.reason, adminName: r.admin.name, createdAt: r.createdAt, details: r.details }));
+  return rows.map((r) => ({ id: r.id.toString(), action: r.action, businessId: r.businessId ? pub.get(r.businessId) ?? null : null, reason: r.reason, adminName: r.admin?.name ?? "nexaPOS system", createdAt: r.createdAt, details: r.details }));
 }
