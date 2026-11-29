@@ -1458,3 +1458,47 @@ model PlatformMpesaRequest {
   @@index([businessId, createdAt(sort: Desc)])
   @@map("platform_mpesa_requests")
 }
+
+model PlatformJobRun {
+  id         BigInt    @id @default(autoincrement())
+  trigger    String    @db.VarChar(12)
+  status     String    @default("running") @db.VarChar(10)
+  startedAt  DateTime  @default(now()) @map("started_at") @db.Timestamptz(6)
+  finishedAt DateTime? @map("finished_at") @db.Timestamptz(6)
+  summary    Json?
+  error      String?
+
+  @@index([startedAt(sort: Desc)])
+  @@map("platform_job_runs")
+}
+
+/// One row per reminder per renewal period. The unique key is what stops a reminder being sent twice.
+model PlatformReminder {
+  id           BigInt    @id @default(autoincrement())
+  businessId   BigInt    @map("business_id")
+  businessName String    @map("business_name") @db.VarChar(255)
+  kind         String    @db.VarChar(24)
+  periodEnd    DateTime  @map("period_end") @db.Timestamptz(6)
+  channel      String    @default("email") @db.VarChar(10)
+  recipient    String    @db.VarChar(255)
+  status       String    @default("pending") @db.VarChar(10)
+  attempts     Int       @default(0)
+  error        String?
+  sentAt       DateTime? @map("sent_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([businessId, kind, periodEnd, channel], map: "platform_reminders_once_key")
+  @@index([createdAt(sort: Desc)])
+  @@map("platform_reminders")
+}
+
+model PlatformMessageTemplate {
+  kind      String   @id @db.VarChar(24)
+  subject   String   @db.VarChar(200)
+  body      String
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  updatedBy BigInt?  @map("updated_by")
+
+  @@map("platform_message_templates")
+}

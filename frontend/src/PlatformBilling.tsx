@@ -33,7 +33,7 @@ const STATUS_COLOR: Record<string, [string, string]> = {
 };
 const EVENT_LABEL: Record<string, string> = {
   started_trial: "Trial started", started_pending: "Plan assigned, waiting for payment", started_complimentary: "Complimentary plan granted", plan_changed: "Plan changed", suspend: "Suspended", reactivate: "Reactivated", cancel: "Cancelled",
-  extend: "Extended", terms_changed: "Terms changed", payment_recorded: "Payment recorded", payment_approved: "Payment approved", payment_rejected: "Payment rejected", payment_refunded: "Payment marked refunded",
+  extend: "Extended", terms_changed: "Terms changed", payment_recorded: "Payment recorded", payment_approved: "Payment approved", payment_rejected: "Payment rejected", payment_refunded: "Payment marked refunded", auto_grace: "Grace period started (automatic)", auto_expired: "Expired (automatic)",
 };
 const card: React.CSSProperties = { background: "#fff", border: "1px solid #dfe7e1", borderRadius: 12, padding: 16 };
 const input: React.CSSProperties = { padding: "9px 11px", border: "1px solid #cfd9d2", borderRadius: 8, fontSize: 14, width: "100%", boxSizing: "border-box", fontFamily: "inherit" };
@@ -406,5 +406,102 @@ export function SubscriptionPanel({ token, businessId, businessName, onClose, on
       {ask && <ReasonDialog title={ask.kind === "approve" ? "Approve this payment" : "Reject this payment"} help={ask.kind === "approve" ? "Adds the paid time, switches the subscription on and issues a receipt number. Only when you have seen the money." : "Nothing is added to the subscription."} confirm={ask.kind === "approve" ? "Approve payment" : "Reject payment"} danger={ask.kind === "reject"} onClose={() => setAsk(null)}
         onRun={async (reason) => { await apiRequest(`/platform/payments/${ask.pay.id}/${ask.kind}`, { method: "POST", token, body: { reason } }); setAsk(null); await load(); onChanged(); }} />}
     </Modal>
+  );
+}
+
+
+type Auto = {
+  status: { emailReady: boolean; appUrl: string | null; tokenSet: boolean };
+  runs: { id: string; trigger: string; status: string; startedAt: string; finishedAt: string | null; summary: Record<string, Record<string, number>> | null; error: string | null }[];
+  reminders: { id: string; business: string; kind: string; recipient: string; status: string; attempts: number; error: string | null; sentAt: string | null; createdAt: string }[];
+  templates: { kind: string; subject: string; body: string; customised: boolean }[];
+  placeholders: string[];
+};
+const KIND_LABEL: Record<string, string> = {
+  renewal_14d: "14 days before renewal", renewal_7d: "7 days before renewal", renewal_3d: "3 days before renewal", renewal_1d: "1 day before renewal", renewal_due: "On the renewal date",
+  overdue_1d: "1 day overdue", overdue_3d: "3 days overdue", before_suspension: "Last day before changes are switched off",
+};
+
+/** Super Admin: the scheduled checks (what ran, what was sent) and the wording of the reminder e-mails. */
+export function AutomationTab({ token }: { token: string }) {
+  const [data, setData] = useState<Auto | null>(null);
+  const [error, setError] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [edit, setEdit] = useState<{ kind: string; subject: string; body: string } | null>(null);
+  const load = useCallback(async () => { try { setData((await apiRequest<Auto>("/platform/automation", { token })).data ?? null); setError(""); } catch (e) { setError(msg(e)); } }, [token]);
+  useEffect(() => { void load(); }, [load]);
+  const runNow = async () => {
+    setBusy(true); setNote(""); setError("");
+    try { const r = await apiRequest<{ status: string; error: string | null }>("/platform/jobs/run", { method: "POST", token }); setNote(r.data?.status === "ok" ? "Checks finished." : `Checks finished with a problem: ${r.data?.error ?? ""}`); await load(); } catch (e) { setError(msg(e)); } finally { setBusy(false); }
+  };
+  const save = async (reset: boolean) => {
+    if (!edit) return;
+    setBusy(true); setError("");
+    try { await apiRequest(`/platform/templates/${edit.kind}`, { method: "PUT", token, body: reset ? { reset: true } : { subject: edit.subject, body: edit.body } }); setEdit(null); setNote(reset ? "Original wording restored." : "Message saved."); await load(); } catch (e) { setError(msg(e)); } finally { setBusy(false); }
+  };
+  if (!data) return <p style={{ color: error ? "#b3412f" : "#6b7a70" }}>{error || "Loading..."}</p>;
+  const st = data.status;
+  const sum = (r: Auto["runs"][number]) => r.summary ? `${r.summary.transitions?.grace ?? 0} to grace, ${r.summary.transitions?.expired ?? 0} expired, ${r.summary.reminders?.sent ?? 0} e-mails sent${r.summary.reminders?.failed ? `, ${r.summary.reminders.failed} failed` : ""}` : "";
+  return (
+    <div style={{ display: "grid", gap: 14 }}>
+      <div style={{ ...card, fontSize: 13, display: "grid", gap: 4, background: st.emailReady && st.appUrl && st.tokenSet ? "#f4f8f5" : "#fff8e8" }}>
+        <strong>What the automatic checks need</strong>
+        <span>E-mail sending: {st.emailReady ? "ready" : "not set up. Reminders are held back, not lost: they go out once e-mail works."}</span>
+        <span>Customer sign-in link in e-mails (APP_URL): {st.appUrl ?? "not set. E-mails say \"your nexaPOS sign-in page\" instead."}</span>
+        <span>Scheduler key (JOBS_TOKEN): {st.tokenSet ? "set. The schedule can start the checks." : "not set. Only the Run now button works until it is set on the server."}</span>
+      </div>
+      <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+        <button style={primary} disabled={busy} onClick={() => void runNow()}>{busy ? "Running..." : "Run checks now"}</button>
+        <small style={{ color: "#6b7a70" }}>Moves ended subscriptions to grace and expired, and sends the reminder each business is due. Safe to run any time: nothing is sent twice and no data is deleted.</small>
+      </div>
+      {note && <p role="status" style={{ margin: 0, color: "#176b4d" }}>{note}</p>}
+      {error && <p role="alert" style={{ margin: 0, color: "#b3412f" }}>{error}</p>}
+
+      <div style={{ ...card, padding: 0, overflowX: "auto" }}>
+        <h3 style={{ margin: 0, padding: "12px 12px 0", fontSize: 15 }}>Recent checks</h3>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+          <thead><tr style={{ textAlign: "left" }}>{["Started", "Started by", "Result", "What it did"].map((h) => <th key={h} style={{ padding: "8px 12px" }}>{h}</th>)}</tr></thead>
+          <tbody>
+            {data.runs.map((r) => <tr key={r.id} style={{ borderTop: "1px solid #e8eee9" }}><td style={{ padding: "8px 12px", whiteSpace: "nowrap" }}>{stamp(r.startedAt)}</td><td style={{ padding: "8px 12px" }}>{r.trigger === "manual" ? "Run now button" : "Schedule"}</td><td style={{ padding: "8px 12px" }}>{r.status === "ok" ? "Finished" : r.status === "running" ? "Running" : "Problem"}</td><td style={{ padding: "8px 12px" }}>{r.error ?? sum(r)}</td></tr>)}
+            {data.runs.length === 0 && <tr><td colSpan={4} style={{ padding: 14, color: "#6b7a70" }}>Nothing has run yet. Press Run checks now, or set up the schedule (see the scheduler guide).</td></tr>}
+          </tbody>
+        </table>
+      </div>
+
+      <div style={{ ...card, padding: 0, overflowX: "auto" }}>
+        <h3 style={{ margin: 0, padding: "12px 12px 0", fontSize: 15 }}>Reminders sent</h3>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+          <thead><tr style={{ textAlign: "left" }}>{["When", "Business", "Message", "To", "Status"].map((h) => <th key={h} style={{ padding: "8px 12px" }}>{h}</th>)}</tr></thead>
+          <tbody>
+            {data.reminders.map((r) => <tr key={r.id} style={{ borderTop: "1px solid #e8eee9" }}><td style={{ padding: "8px 12px", whiteSpace: "nowrap" }}>{stamp(r.sentAt ?? r.createdAt)}</td><td style={{ padding: "8px 12px" }}>{r.business}</td><td style={{ padding: "8px 12px" }}>{KIND_LABEL[r.kind] ?? r.kind}</td><td style={{ padding: "8px 12px" }}>{r.recipient}</td><td style={{ padding: "8px 12px" }}>{r.status === "sent" ? "Sent" : r.status === "failed" ? `Failed (${r.attempts} of 3 tries)${r.error ? `: ${r.error}` : ""}` : "Sending"}</td></tr>)}
+            {data.reminders.length === 0 && <tr><td colSpan={5} style={{ padding: 14, color: "#6b7a70" }}>No reminders yet. They go to owners whose paid subscription is coming up for renewal.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+
+      <div style={{ ...card, display: "grid", gap: 8 }}>
+        <h3 style={{ margin: 0, fontSize: 15 }}>Reminder wording</h3>
+        <small style={{ color: "#6b7a70" }}>Words in curly brackets are filled in for each customer: {data.placeholders.map((p) => `{${p}}`).join(" ")}</small>
+        {data.templates.map((t) => (
+          <div key={t.kind} style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center", borderTop: "1px solid #e8eee9", paddingTop: 8 }}>
+            <div><strong style={{ fontSize: 13 }}>{KIND_LABEL[t.kind] ?? t.kind}</strong>{t.customised && <small style={{ color: "#176b4d" }}> (edited)</small>}<div style={{ fontSize: 12, color: "#52625a" }}>{t.subject}</div></div>
+            <button style={small} onClick={() => setEdit({ kind: t.kind, subject: t.subject, body: t.body })}>Edit</button>
+          </div>
+        ))}
+      </div>
+
+      {edit && (
+        <Modal title={KIND_LABEL[edit.kind] ?? edit.kind} onClose={() => setEdit(null)}>
+          <label style={lab}>Subject<input style={input} value={edit.subject} onChange={(e) => setEdit({ ...edit, subject: e.target.value })} /></label>
+          <label style={lab}>Message<textarea style={{ ...input, minHeight: 200 }} value={edit.body} onChange={(e) => setEdit({ ...edit, body: e.target.value })} /></label>
+          <small style={{ color: "#6b7a70" }}>Available: {data.placeholders.map((p) => `{${p}}`).join(" ")}</small>
+          <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <button style={small} disabled={busy} onClick={() => void save(true)}>Restore original wording</button>
+            <button style={primary} disabled={busy} onClick={() => void save(false)}>Save message</button>
+          </div>
+        </Modal>
+      )}
+    </div>
   );
 }

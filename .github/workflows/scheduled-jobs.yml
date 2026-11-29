@@ -1,0 +1,26 @@
+name: Scheduled checks
+
+# Calls the API's scheduler once an hour. It moves ended subscriptions to grace/expired and sends renewal reminders.
+# The free host sleeps, so an outside caller is needed; this also wakes it. Needs two repository secrets
+# (Settings > Secrets and variables > Actions): API_URL (e.g. https://your-api.onrender.com) and JOBS_TOKEN (same value as on the server).
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Run the platform checks
+        env:
+          API_URL: ${{ secrets.API_URL }}
+          JOBS_TOKEN: ${{ secrets.JOBS_TOKEN }}
+        run: |
+          if [ -z "$API_URL" ] || [ -z "$JOBS_TOKEN" ]; then echo "API_URL and JOBS_TOKEN secrets are not set"; exit 1; fi
+          # A sleeping server can take a minute to wake: allow time and retry.
+          curl --fail-with-body --silent --show-error --max-time 120 --retry 3 --retry-delay 20 --retry-all-errors \
+            -X POST -H "Authorization: Bearer $JOBS_TOKEN" "${API_URL%/}/api/platform-jobs/run"
