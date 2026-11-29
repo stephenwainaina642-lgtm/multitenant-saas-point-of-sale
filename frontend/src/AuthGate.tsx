@@ -1,3 +1,4 @@
+import { money } from "./money";
 import { checkName, cleanName } from "./validation";
 import PasswordInput from "./PasswordInput";
 import { useEffect, useState } from "react";
@@ -78,13 +79,15 @@ export default function AuthGate({ onAuthenticated }: Props) {
     }
   });
   const [busy, setBusy] = useState(false);
+  const [offer, setOffer] = useState<{ plan: string; description: string | null; billingCycle: string; startMode: string; agreedPrice: number; trialDays: number | null } | null>(null);
   const [resetToken, setResetToken] = useState(takeResetToken);
   const [forgotOpen, setForgotOpen] = useState(false);
   useEffect(() => {
     if (joinToken) {
-      apiRequest<{ email: string; businessName: string | null }>(`/auth/invite/${encodeURIComponent(joinToken)}`)
+      apiRequest<{ email: string; businessName: string | null; offer: typeof offer }>(`/auth/invite/${encodeURIComponent(joinToken)}`)
         .then((r) => {
           setEmail(r.data?.email ?? ""); if (r.data?.businessName) setBusinessName(r.data.businessName);
+          setOffer(r.data?.offer ?? null);
           setInviteState("ok");
         })
         .catch((e) => { setInviteState("bad"); setMessage(e instanceof Error ? e.message : "This invitation is not valid."); });
@@ -268,6 +271,15 @@ export default function AuthGate({ onAuthenticated }: Props) {
           <label className="auth-label" htmlFor="password">Password</label>
           <PasswordInput id="password" className="auth-input" value={password} onChange={(event) => setPassword(event.target.value)} placeholder={mode === "register" ? "At least 8 characters" : "Enter your password"} autoComplete={mode === "login" ? "current-password" : "new-password"} minLength={mode === "register" ? 8 : undefined} required />
 
+          {mode === "register" && joinToken && offer && (
+            <div role="note" style={{ margin: "4px 0 10px", padding: "10px 12px", border: "1px solid #cfe3d7", borderRadius: 10, background: "#f4f8f5", fontSize: 13, lineHeight: 1.5 }}>
+              <strong>Your plan: {offer.plan}</strong>
+              {offer.description && <div>{offer.description}</div>}
+              <div>
+                {offer.startMode === "complimentary" ? "Provided at no charge." : offer.startMode === "trial" ? `Free for ${offer.trialDays} days, then ${money(offer.agreedPrice)} ${offer.billingCycle === "annual" ? "per year" : offer.billingCycle === "one_time" ? "once" : "per month"}.` : `${money(offer.agreedPrice)} ${offer.billingCycle === "annual" ? "per year" : offer.billingCycle === "one_time" ? "once" : "per month"}. You pay after you sign up, and your account is switched on once the payment is confirmed.`}
+              </div>
+            </div>
+          )}
           {mode === "register" && joinToken && (
             <>
               <label className="auth-label" htmlFor="invite-pin">Invitation PIN</label>

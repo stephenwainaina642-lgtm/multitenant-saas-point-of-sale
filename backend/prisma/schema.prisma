@@ -815,6 +815,12 @@ model BusinessInvite {
   usedAt         DateTime? @map("used_at") @db.Timestamptz(6)
   usedBusinessId BigInt?   @map("used_business_id")
   revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(6)
+  planId         BigInt?   @map("plan_id")
+  billingCycle   String?   @map("billing_cycle") @db.VarChar(10)
+  startMode      String?   @map("start_mode") @db.VarChar(14)
+  agreedPrice    Decimal?  @map("agreed_price") @db.Decimal(12, 2)
+  trialDays      Int?      @map("trial_days")
+  plan           PlatformPlan? @relation(fields: [planId], references: [id])
 
   @@index([email])
   @@map("business_invites")
@@ -1356,6 +1362,7 @@ model PlatformPlan {
   updatedAt       DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
 
   subscriptions PlatformSubscription[]
+  invites       BusinessInvite[]
 
   @@map("platform_plans")
 }

@@ -181,6 +181,7 @@ export async function archivePlan(adminId: bigint, idText: string, archive: bool
 export async function deletePlan(adminId: bigint, idText: string) {
   const plan = await planByPublicId(idText);
   if (await prisma.platformSubscription.count({ where: { planId: plan.id } })) throw new AppError(409, "This plan is used by customers. Archive it instead of deleting it.");
+  if (await prisma.businessInvite.count({ where: { planId: plan.id } })) throw new AppError(409, "An invitation refers to this plan. Archive it instead of deleting it.");
   await prisma.$transaction([
     prisma.platformPlan.delete({ where: { id: plan.id } }),
     prisma.platformAuditLog.create({ data: { adminId, action: "plan.delete", reason: `Deleted unused plan ${plan.name}`, details: { plan: plan.publicId, code: plan.code } } }),
@@ -309,6 +310,60 @@ export async function assignPlan(adminId: bigint, businessIdText: string, body: 
     return sub;
   });
   return formatSubscription(result);
+}
+
+/** Validates the commercial offer an invitation carries, and fixes its price now so the link is tied to it. */
+export async function offerFromInput(body: Record<string, unknown>) {
+  const plan = await planByPublicId(String(body.planId ?? ""));
+  if (plan.archivedAt || !plan.isActive) throw new AppError(409, "That plan is archived or switched off");
+  const cycle = String(body.billingCycle ?? "monthly") as BillingCycle;
+  if (!(BILLING_CYCLES as readonly string[]).includes(cycle)) throw new AppError(400, "Billing cycle must be monthly, annual or one_time");
+  const mode = String(body.startMode ?? "");
+  if (!["trial", "pending", "complimentary"].includes(mode)) throw new AppError(400, "Choose how it starts: trial, pending payment or complimentary");
+  const listPrice = cycle === "monthly" ? plan.monthlyPrice : cycle === "annual" ? plan.annualPrice : plan.oneTimePrice;
+  let agreed: number;
+  if (mode === "complimentary") agreed = 0;
+  else if (body.agreedPrice !== undefined && body.agreedPrice !== null && body.agreedPrice !== "") agreed = money(body.agreedPrice, "Agreed price")!;
+  else if (listPrice != null) agreed = round2(Number(listPrice) * (1 - Number(plan.discountPercent) / 100));
+  else throw new AppError(400, `This plan has no ${cycle.replace("_", "-")} price. Set one on the plan or enter an agreed price.`);
+  let trialDays: number | null = null;
+  if (mode === "trial") {
+    trialDays = body.trialDays !== undefined && body.trialDays !== "" ? wholeNumber(body.trialDays, "Trial days", 1, 365, false)! : plan.trialDays;
+    if (!trialDays) throw new AppError(400, "This plan has no trial period. Enter the number of trial days.");
+  }
+  return { plan, cycle, mode, agreed, trialDays };
+}
+
+type OfferInvite = { planId: bigint | null; billingCycle: string | null; startMode: string | null; agreedPrice: unknown; trialDays: number | null; id: bigint };
+
+/**
+ * Called inside the sign-up transaction: gives the new business the subscription its invitation promised.
+ * If the plan was switched off or removed since, the whole sign-up stops (and the invitation stays usable), so nobody
+ * ends up on an unlimited, unbilled account by accident.
+ */
+export async function startSubscriptionFromInvite(tx: Prisma.TransactionClient, businessId: bigint, invite: OfferInvite, baseModules: string[]) {
+  if (!invite.planId) return null;
+  const plan = await tx.platformPlan.findUnique({ where: { id: invite.planId } });
+  if (!plan || plan.archivedAt || !plan.isActive) throw new AppError(409, "This offer is no longer available. Please ask us for a new invitation.");
+  const now = new Date();
+  const mode = invite.startMode as "trial" | "pending" | "complimentary";
+  let status = "pending_payment";
+  let end: Date | null = null;
+  let trialEnds: Date | null = null;
+  if (mode === "trial") { status = "trial"; trialEnds = end = new Date(now.getTime() + (invite.trialDays ?? plan.trialDays) * 86_400_000); }
+  else if (mode === "complimentary") status = "active";
+  const agreed = Number(invite.agreedPrice);
+  const sub = await tx.platformSubscription.create({
+    data: {
+      businessId, planId: plan.id, planName: plan.name, billingCycle: invite.billingCycle ?? "monthly", agreedPrice: agreed, currency: plan.currency,
+      graceDays: plan.graceDays ?? DEFAULT_GRACE_DAYS, maxBranches: plan.maxBranches, maxEmployees: plan.maxEmployees, status, startedAt: now, trialEndsAt: trialEnds, currentPeriodEnd: end,
+    },
+  });
+  // The chosen package keeps its own features; the plan adds to them.
+  await tx.business.update({ where: { id: businessId }, data: { modules: [...new Set([...baseModules, ...plan.modules])], updatedAt: now } });
+  await event(tx, businessId, null, `started_${mode}`, null, sub.status, { plan: plan.name, cycle: sub.billingCycle, agreed, reason: "Started from the invitation link", inviteId: invite.id.toString() });
+  await tx.platformAuditLog.create({ data: { adminId: null, action: "subscription.assign", businessId, reason: "Started from the invitation link", details: { plan: plan.name, cycle: sub.billingCycle, agreed, mode } } });
+  return sub;
 }
 
 async function subscriptionFor(businessIdText: string) {
