@@ -1569,3 +1569,49 @@ model PlatformServiceJob {
   @@index([status, scheduledFor], map: "platform_service_jobs_status_idx")
   @@map("platform_service_jobs")
 }
+
+/// A licence for a local (offline) install, bound to one device. A platform record: no link to a business.
+model PlatformLicence {
+  id              BigInt    @id @default(autoincrement())
+  publicId        String    @unique @default(dbgenerated("gen_random_uuid()")) @map("public_id") @db.Uuid
+  customerName    String    @map("customer_name") @db.VarChar(255)
+  planName        String?   @map("plan_name") @db.VarChar(120)
+  kind            String    @default("perpetual") @db.VarChar(10)
+  status          String    @default("active") @db.VarChar(10)
+  deviceId        String    @map("device_id") @db.VarChar(64)
+  deviceLabel     String?   @map("device_label") @db.VarChar(120)
+  modules         String[]  @default([])
+  maxEmployees    Int?      @map("max_employees")
+  maxBranches     Int?      @map("max_branches")
+  maxTerminals    Int?      @map("max_terminals")
+  termEndsAt      DateTime? @map("term_ends_at") @db.Timestamptz(6)
+  maintenanceUntil DateTime? @map("maintenance_until") @db.Timestamptz(6)
+  offlineDays     Int       @default(30) @map("offline_days")
+  graceDays       Int       @default(14) @map("grace_days")
+  lastCheckInAt   DateTime? @map("last_check_in_at") @db.Timestamptz(6)
+  checkInCount    Int       @default(0) @map("check_in_count")
+  revokedAt       DateTime? @map("revoked_at") @db.Timestamptz(6)
+  revokeReason    String?   @map("revoke_reason") @db.VarChar(300)
+  createdBy       BigInt?   @map("created_by")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  events PlatformLicenceEvent[]
+
+  @@index([status, createdAt(sort: Desc)], map: "platform_licences_status_idx")
+  @@map("platform_licences")
+}
+
+model PlatformLicenceEvent {
+  id        BigInt   @id @default(autoincrement())
+  licenceId BigInt   @map("licence_id")
+  adminId   BigInt?  @map("admin_id")
+  event     String   @db.VarChar(20)
+  details   Json     @default("{}")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  licence PlatformLicence @relation(fields: [licenceId], references: [id], onDelete: Cascade)
+
+  @@index([licenceId, createdAt(sort: Desc)], map: "platform_licence_events_licence_idx")
+  @@map("platform_licence_events")
+}

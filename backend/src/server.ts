@@ -16,6 +16,7 @@ import authRoutes from "./auth/auth.routes.js";
 import businessRoutes from "./business/business.routes.js";
 import billingRoutes from "./billing/billing.routes.js";
 import supportRoutes from "./support/support.routes.js";
+import licencePublicRoutes from "./platform/licence-public.routes.js";
 import platformCallbackRoutes from "./platform/platform-callbacks.routes.js";
 import platformJobRoutes from "./platform/platform-jobs.routes.js";
 import businessContextRoutes from "./business/business-context.routes.js";
@@ -106,6 +107,7 @@ app.use("/api/integrations", integrationRoutes);
 app.use("/api/employees", employeeRoutes);
 app.use("/api/billing", billingRoutes);
 app.use("/api/support", supportRoutes);
+app.use("/api/licences", licencePublicRoutes);
 app.use("/api/platform-callbacks", platformCallbackRoutes);
 app.use("/api/platform-jobs", platformJobRoutes);
 

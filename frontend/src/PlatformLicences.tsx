@@ -1,0 +1,136 @@
+import { useCallback, useEffect, useState } from "react";
+import { apiRequest } from "./api/client";
+
+/** Super Admin > Licences: licence files for local (offline) installs, tied to one computer each. */
+
+type Lic = { id: string; customer: string; plan: string | null; kind: string; status: string; deviceId: string; deviceLabel: string | null; modules: string[]; limits: { employees: number | null; branches: number | null; terminals: number | null }; termEndsAt: string | null; maintenanceUntil: string | null; offlineDays: number; lastCheckInAt: string | null; checkInCount: number; revokeReason: string | null };
+type File = { payload: string; signature: string };
+type Plan = { id: string; name: string; archived: boolean; isActive: boolean };
+type Signing = { configured: boolean; publicKey: string | null };
+
+const card: React.CSSProperties = { background: "#fff", border: "1px solid #dfe7e1", borderRadius: 12, padding: 16 };
+const input: React.CSSProperties = { padding: "8px 10px", border: "1px solid #cfd9d2", borderRadius: 8, fontSize: 14, width: "100%", boxSizing: "border-box", fontFamily: "inherit" };
+const primary: React.CSSProperties = { padding: "9px 14px", border: 0, borderRadius: 8, background: "#176b4d", color: "#fff", fontWeight: 700, cursor: "pointer" };
+const small: React.CSSProperties = { padding: "5px 9px", border: "1px solid #cfd9d2", borderRadius: 6, background: "#fff", cursor: "pointer", fontSize: 12 };
+const th: React.CSSProperties = { padding: "8px 12px", textAlign: "left", whiteSpace: "nowrap" };
+const td: React.CSSProperties = { padding: "8px 12px", verticalAlign: "top" };
+const lab: React.CSSProperties = { display: "grid", gap: 4, fontSize: 12, color: "#52625a" };
+const msg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong.");
+const day = (v: string | null) => (v ? new Date(v).toLocaleDateString("en-KE", { day: "2-digit", month: "short", year: "numeric" }) : "-");
+const stamp = (v: string | null) => (v ? new Date(v).toLocaleString("en-KE", { dateStyle: "medium", timeStyle: "short" }) : "never");
+const lim = (n: number | null) => (n == null ? "no limit" : String(n));
+
+function saveFile(file: File, customer: string) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)], { type: "application/json" }));
+  const a = document.createElement("a"); a.href = url; a.download = `nexaPOS-licence-${customer.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") || "customer"}.nexalicence`; a.click(); URL.revokeObjectURL(url);
+}
+
+export function LicencesTab({ token }: { token: string }) {
+  const [signing, setSigning] = useState<Signing | null>(null);
+  const [rows, setRows] = useState<Lic[]>([]);
+  const [plans, setPlans] = useState<Plan[]>([]);
+  const blank = { customerName: "", planId: "", kind: "perpetual", deviceId: "", deviceLabel: "", maxTerminals: "", termEndsAt: "", maintenanceUntil: "", offlineDays: "30" };
+  const [form, setForm] = useState(blank);
+  const [edit, setEdit] = useState<{ id: string; customer: string; maxTerminals: string; maintenanceUntil: string } | null>(null);
+  const [error, setError] = useState(""); const [note, setNote] = useState(""); const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const [s, l, p] = await Promise.all([apiRequest<Signing>("/platform/licence-signing", { token }), apiRequest<Lic[]>("/platform/licences", { token }), apiRequest<Plan[]>("/platform/plans", { token })]);
+      setSigning(s.data ?? null); setRows(l.data ?? []); setPlans((p.data ?? []).filter((x) => !x.archived && x.isActive));
+    } catch (e) { setError(msg(e)); }
+  }, [token]);
+  useEffect(() => { void load(); }, [load]);
+  const run = async (fn: () => Promise<void>) => { setBusy(true); setError(""); setNote(""); try { await fn(); await load(); } catch (e) { setError(msg(e)); } finally { setBusy(false); } };
+
+  const issue = () => run(async () => {
+    const body = { ...form, planId: form.planId || undefined, deviceLabel: form.deviceLabel || undefined, maxTerminals: form.maxTerminals === "" ? undefined : Number(form.maxTerminals), termEndsAt: form.kind === "term" && form.termEndsAt ? new Date(form.termEndsAt).toISOString() : undefined, maintenanceUntil: form.maintenanceUntil ? new Date(form.maintenanceUntil).toISOString() : undefined, offlineDays: Number(form.offlineDays) };
+    const r = (await apiRequest<{ licence: Lic; file: File }>("/platform/licences", { method: "POST", token, body })).data;
+    if (r) { saveFile(r.file, r.licence.customer); setNote(`Licence issued for ${r.licence.customer}. The file was downloaded: send it to the customer to import in their installer.`); }
+    setForm(blank);
+  });
+  const download = (l: Lic) => run(async () => { const r = (await apiRequest<{ file: File }>(`/platform/licences/${l.id}/file`, { token })).data; if (r) { saveFile(r.file, l.customer); setNote("A fresh licence file was downloaded."); } });
+  const revoke = (l: Lic) => { const reason = window.prompt(`Revoke the licence of ${l.customer}? A connected install is told on its next check. Type the reason:`); if (reason) void run(async () => { await apiRequest(`/platform/licences/${l.id}/revoke`, { method: "POST", token, body: { reason } }); setNote("Licence revoked."); }); };
+  const rebind = (l: Lic) => {
+    const deviceId = window.prompt("New device code, exactly as the customer's installer shows it:"); if (!deviceId) return;
+    const reason = window.prompt("Why is the device changing? (kept in the history)"); if (!reason) return;
+    void run(async () => { const r = (await apiRequest<{ file: File }>(`/platform/licences/${l.id}/rebind`, { method: "POST", token, body: { deviceId, reason } })).data; if (r) { saveFile(r.file, l.customer); setNote("Device changed. The new licence file was downloaded; the old computer will no longer pass the check."); } });
+  };
+  const saveEdit = () => edit && run(async () => {
+    const body: Record<string, unknown> = {};
+    body.maxTerminals = edit.maxTerminals === "" ? null : Number(edit.maxTerminals);
+    if (edit.maintenanceUntil) body.maintenanceUntil = new Date(edit.maintenanceUntil).toISOString();
+    const r = (await apiRequest<{ file: File }>(`/platform/licences/${edit.id}`, { method: "PUT", token, body })).data;
+    if (r) { saveFile(r.file, edit.customer); setNote("Saved. A new licence file with the new terms was downloaded: the customer must import it."); }
+    setEdit(null);
+  });
+
+  if (!signing) return <p style={{ color: error ? "#b3412f" : "#6b7a70" }}>{error || "Loading..."}</p>;
+  return (
+    <div style={{ display: "grid", gap: 14 }}>
+      {!signing.configured ? (
+        <div style={{ ...card, background: "#fff8e8", display: "grid", gap: 6, fontSize: 13 }}>
+          <strong>Licence signing is not set up yet</strong>
+          <span>Licences are signed with a private key that only your server holds. To make one: on your own computer, in the <code>backend</code> folder, run <code>node scripts/licence-keygen.mjs</code>. Put the PRIVATE line in Render as <code>LICENSE_SIGNING_KEY</code> and redeploy. Never paste it in chat or e-mail. Keep a safe copy.</span>
+        </div>
+      ) : (
+        <div style={{ ...card, display: "grid", gap: 6, fontSize: 13, background: "#f4f8f5" }}>
+          <strong>Public key for the installer (safe to share)</strong>
+          <code style={{ wordBreak: "break-all", fontSize: 12 }}>{signing.publicKey}</code>
+          <div><button style={small} onClick={() => void navigator.clipboard?.writeText(signing.publicKey ?? "")}>Copy</button></div>
+        </div>
+      )}
+      <div style={{ ...card, display: "grid", gap: 8, fontSize: 13, background: "#fffdf5" }}>
+        <strong>Before you rely on this</strong>
+        <span>nexaPOS has no installable local app yet, so nothing checks these files today. This screen issues and manages them so the installer can use them when it exists. A licence stops edited or copied files; it cannot stop someone who modifies the installed program, and a computer that never goes online cannot learn about a revocation until its offline period ends.</span>
+      </div>
+
+      <div style={{ ...card, display: "grid", gap: 8 }}>
+        <strong style={{ fontSize: 14 }}>Issue a licence</strong>
+        <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))" }}>
+          <label style={lab}>Customer<input style={input} value={form.customerName} onChange={(e) => setForm({ ...form, customerName: e.target.value })} /></label>
+          <label style={lab}>Plan (fills in limits and features)<select style={input} value={form.planId} onChange={(e) => setForm({ ...form, planId: e.target.value })}><option value="">No plan</option>{plans.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+          <label style={lab}>Device code from their installer<input style={input} value={form.deviceId} onChange={(e) => setForm({ ...form, deviceId: e.target.value.trim() })} placeholder="XXXX-XXXX-XXXX-XXXX" /></label>
+          <label style={lab}>Device name (optional)<input style={input} value={form.deviceLabel} onChange={(e) => setForm({ ...form, deviceLabel: e.target.value })} placeholder="Counter PC" /></label>
+          <label style={lab}>Kind<select style={input} value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}><option value="perpetual">One-time (no end date)</option><option value="term">Fixed term</option></select></label>
+          {form.kind === "term" && <label style={lab}>Ends on<input style={input} type="date" value={form.termEndsAt} onChange={(e) => setForm({ ...form, termEndsAt: e.target.value })} /></label>}
+          <label style={lab}>Maintenance and updates until<input style={input} type="date" value={form.maintenanceUntil} onChange={(e) => setForm({ ...form, maintenanceUntil: e.target.value })} /></label>
+          <label style={lab}>Terminals allowed<input style={input} inputMode="numeric" value={form.maxTerminals} onChange={(e) => setForm({ ...form, maxTerminals: e.target.value.replace(/\D/g, "") })} placeholder="no limit" /></label>
+          <label style={lab}>Days it works offline<input style={input} inputMode="numeric" value={form.offlineDays} onChange={(e) => setForm({ ...form, offlineDays: e.target.value.replace(/\D/g, "") })} /></label>
+        </div>
+        <div><button style={primary} disabled={busy || !signing.configured || !form.customerName.trim() || !form.deviceId || (form.kind === "term" && !form.termEndsAt)} onClick={() => void issue()}>Issue and download file</button></div>
+      </div>
+      {error && <p role="alert" style={{ margin: 0, color: "#b3412f" }}>{error}</p>}
+      {note && <p role="status" style={{ margin: 0, color: "#176b4d" }}>{note}</p>}
+
+      <div style={{ ...card, padding: 0, overflowX: "auto" }}>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+          <thead><tr><th style={th}>Customer</th><th style={th}>Device</th><th style={th}>Terms</th><th style={th}>Last check-in</th><th style={th}>Status</th><th style={th} /></tr></thead>
+          <tbody>
+            {rows.map((l) => (
+              <tr key={l.id} style={{ borderTop: "1px solid #e8eee9", opacity: l.status === "revoked" ? 0.6 : 1 }}>
+                <td style={td}>{l.customer}{l.plan && <div style={{ fontSize: 12, color: "#52625a" }}>{l.plan}</div>}</td>
+                <td style={td}>{l.deviceLabel && <div>{l.deviceLabel}</div>}<code style={{ fontSize: 11 }}>{l.deviceId}</code></td>
+                <td style={td}>{l.kind === "term" ? `Until ${day(l.termEndsAt)}` : "One-time"}<div style={{ fontSize: 12, color: "#52625a" }}>Staff {lim(l.limits.employees)} · Branches {lim(l.limits.branches)} · Terminals {lim(l.limits.terminals)}{l.maintenanceUntil ? ` · Updates until ${day(l.maintenanceUntil)}` : ""}</div></td>
+                <td style={td}>{stamp(l.lastCheckInAt)}{l.checkInCount > 0 && <small style={{ color: "#6b7a70" }}> ({l.checkInCount})</small>}</td>
+                <td style={td}>{l.status === "revoked" ? <span style={{ color: "#b3412f" }}>Revoked{l.revokeReason ? `: ${l.revokeReason}` : ""}</span> : "Active"}</td>
+                <td style={{ ...td, whiteSpace: "nowrap" }}>{l.status === "active" && <><button style={small} disabled={busy} onClick={() => void download(l)}>Download file</button> <button style={small} onClick={() => setEdit({ id: l.id, customer: l.customer, maxTerminals: l.limits.terminals == null ? "" : String(l.limits.terminals), maintenanceUntil: l.maintenanceUntil ? l.maintenanceUntil.slice(0, 10) : "" })}>Edit terms</button> <button style={small} disabled={busy} onClick={() => rebind(l)}>Change device</button> <button style={small} disabled={busy} onClick={() => revoke(l)}>Revoke</button></>}</td>
+              </tr>
+            ))}
+            {rows.length === 0 && <tr><td colSpan={6} style={{ ...td, color: "#6b7a70" }}>No licences issued yet.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      {edit && (
+        <div style={{ ...card, display: "grid", gap: 8 }}>
+          <strong style={{ fontSize: 14 }}>Edit terms: {edit.customer}</strong>
+          <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))" }}>
+            <label style={lab}>Terminals allowed<input style={input} inputMode="numeric" value={edit.maxTerminals} onChange={(e) => setEdit({ ...edit, maxTerminals: e.target.value.replace(/\D/g, "") })} placeholder="no limit" /></label>
+            <label style={lab}>Maintenance and updates until<input style={input} type="date" value={edit.maintenanceUntil} onChange={(e) => setEdit({ ...edit, maintenanceUntil: e.target.value })} /></label>
+          </div>
+          <div style={{ display: "flex", gap: 8 }}><button style={primary} disabled={busy} onClick={() => void saveEdit()}>Save and download new file</button><button style={small} onClick={() => setEdit(null)}>Cancel</button></div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -5,6 +5,7 @@ import { money } from "./money";
 import PlatformQuotes from "./PlatformQuotes";
 import { RevenueTab } from "./PlatformRevenue";
 import { OperationsTab } from "./PlatformOperations";
+import { LicencesTab } from "./PlatformLicences";
 import { AutomationTab, PaymentsTab, PlansTab, StatusBadge, SubscriptionPanel, type SubSummary } from "./PlatformBilling";
 
 type Biz = {
@@ -50,7 +51,7 @@ export default function PlatformAdmin() {
   const [admin, setAdmin] = useState("");
   const [data, setData] = useState<Overview | null>(null);
   const [audit, setAudit] = useState<Audit[]>([]);
-  const [tab, setTab] = useState<"businesses" | "plans" | "payments" | "revenue" | "operations" | "automation" | "deleted" | "invites" | "quotes" | "audit">("businesses");
+  const [tab, setTab] = useState<"businesses" | "plans" | "payments" | "revenue" | "operations" | "licences" | "automation" | "deleted" | "invites" | "quotes" | "audit">("businesses");
   const [invites, setInvites] = useState<Invite[]>([]);
   const [subs, setSubs] = useState<Record<string, SubSummary>>({});
   const [subOf, setSubOf] = useState<Biz | null>(null);
@@ -174,7 +175,7 @@ export default function PlatformAdmin() {
         ))}
       </section>
       <nav style={{ display: "flex", gap: 8, marginBottom: 12 }}>
-        {(["businesses", "plans", "payments", "revenue", "operations", "automation", "deleted", "invites", "quotes", "audit"] as const).map((t) => <button key={t} style={{ ...small, ...(tab === t ? { background: "#176b4d", color: "#fff" } : {}) }} onClick={() => setTab(t)}>{t === "businesses" ? "Businesses" : t === "plans" ? "Plans" : t === "payments" ? "Payments" : t === "revenue" ? "Revenue" : t === "operations" ? "Operations" : t === "automation" ? "Automation" : t === "deleted" ? `Deleted${data?.deleted?.length ? ` (${data.deleted.length})` : ""}` : t === "invites" ? "Invitations" : t === "quotes" ? "Quotations" : "Admin activity"}</button>)}
+        {(["businesses", "plans", "payments", "revenue", "operations", "licences", "automation", "deleted", "invites", "quotes", "audit"] as const).map((t) => <button key={t} style={{ ...small, ...(tab === t ? { background: "#176b4d", color: "#fff" } : {}) }} onClick={() => setTab(t)}>{t === "businesses" ? "Businesses" : t === "plans" ? "Plans" : t === "payments" ? "Payments" : t === "revenue" ? "Revenue" : t === "operations" ? "Operations" : t === "licences" ? "Licences" : t === "automation" ? "Automation" : t === "deleted" ? `Deleted${data?.deleted?.length ? ` (${data.deleted.length})` : ""}` : t === "invites" ? "Invitations" : t === "quotes" ? "Quotations" : "Admin activity"}</button>)}
         {tab === "businesses" && <select aria-label="Filter by package" style={{ ...input, width: "auto", marginLeft: "auto" }} value={pkgFilter} onChange={(e) => setPkgFilter(e.target.value as "all" | "retail" | "hotel")}><option value="all">All packages</option><option value="retail">Retail only</option><option value="hotel">Hotel only</option></select>}
         {tab === "businesses" && <input style={{ ...input, maxWidth: 280 }} placeholder="Search name or owner" value={search} onChange={(e) => setSearch(e.target.value)} />}
       </nav>
@@ -242,6 +243,8 @@ export default function PlatformAdmin() {
         <RevenueTab token={token} />
       ) : tab === "operations" ? (
         <OperationsTab token={token} />
+      ) : tab === "licences" ? (
+        <LicencesTab token={token} />
       ) : tab === "automation" ? (
         <AutomationTab token={token} />
       ) : tab === "quotes" ? (
