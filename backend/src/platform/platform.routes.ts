@@ -7,6 +7,7 @@ import * as quotes from "./quotes.js";
 import * as billing from "./billing.js";
 import { platformMpesaStatus } from "./platform-mpesa.js";
 import * as jobs from "./jobs.js";
+import * as revenue from "./revenue.js";
 import { platformMailer } from "../auth/password-reset.js";
 import { auditTrail, deleteBusiness, eraseBusiness, restoreBusiness, overview, resetOwnerAccess, setBusinessActive, setBusinessApproval, setBusinessModules, setBusinessPackage } from "./platform.service.js";
 import { MODULE_INFO, PACKAGE_INFO } from "../lib/packages.js";
@@ -89,6 +90,8 @@ router.post("/plans/:id/archive", wrap(async (req, res) => ok(res, await billing
 router.post("/plans/:id/unarchive", wrap(async (req, res) => ok(res, await billing.archivePlan(req.admin!.id, idParam(req), false))));
 router.delete("/plans/:id", wrap(async (req, res) => { await billing.deletePlan(req.admin!.id, idParam(req)); ok(res, null); }));
 const jobDeps = () => { const { config, send } = platformMailer(); return { send, appUrl: config.appUrl }; };
+router.get("/revenue", wrap(async (req, res) => ok(res, await revenue.revenueReport({ from: req.query.from, to: req.query.to }))));
+router.get("/revenue/payments", wrap(async (req, res) => ok(res, await revenue.paymentsForExport({ from: req.query.from, to: req.query.to }))));
 router.get("/automation", wrap(async (_req, res) => ok(res, await jobs.automationOverview(jobDeps()))));
 router.post("/jobs/run", wrap(async (_req, res) => { const r = await jobs.runJobs("manual", jobDeps()); ok(res, { status: r.status, summary: r.summary, error: r.error }); }));
 router.put("/templates/:kind", wrap(async (req, res) => ok(res, await jobs.saveTemplate(req.admin!.id, String(req.params.kind), req.body ?? {}))));
