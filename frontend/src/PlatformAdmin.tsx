@@ -12,7 +12,7 @@ type Biz = {
   deletedAt?: string | null;
   users: number; products: number; salesCount: number; salesTotal: string; sales30dCount: number; sales30dTotal: string; lastSaleAt: string | null;
 };
-type Invite = { id: string; package: "retail" | "hotel" | null; email: string; businessName: string | null; note: string | null; autoApprove: boolean; status: "active" | "used" | "expired" | "cancelled" | "locked"; createdAt: string; expiresAt: string; usedAt: string | null };
+type Invite = { id: string; package: "retail" | "hotel" | null; email: string; businessName: string | null; note: string | null; autoApprove: boolean; offer?: { plan: string; billingCycle: string; startMode: string; agreedPrice: number; trialDays: number | null } | null; status: "active" | "used" | "expired" | "cancelled" | "locked"; createdAt: string; expiresAt: string; usedAt: string | null };
 type Overview = { totals: { businesses: number; pending: number; suspended: number; activeLast30Days: number; users: number }; businesses: Biz[]; deleted: Biz[] };
 type Audit = { id: string; action: string; businessId: string | null; reason: string; adminName: string; createdAt: string };
 type Dialog = { kind: "suspend" | "reactivate" | "reset" | "approve" | "reject" | "delete" | "restore" | "erase"; biz: Biz } | null;
@@ -52,7 +52,10 @@ export default function PlatformAdmin() {
   const [invites, setInvites] = useState<Invite[]>([]);
   const [subs, setSubs] = useState<Record<string, SubSummary>>({});
   const [subOf, setSubOf] = useState<Biz | null>(null);
-  const [inv, setInv] = useState({ email: "", businessName: "", note: "", autoApprove: true, package: "retail" });
+  const blankInv = { email: "", businessName: "", note: "", autoApprove: true, package: "retail", planId: "", billingCycle: "monthly", startMode: "pending", agreedPrice: "", trialDays: "" };
+  const [inv, setInv] = useState(blankInv);
+  const [invPlans, setInvPlans] = useState<{ id: string; name: string; monthlyPrice: number | null; annualPrice: number | null; oneTimePrice: number | null; trialDays: number; archived: boolean; isActive: boolean }[]>([]);
+  useEffect(() => { if (tab === "invites" && token) apiRequest<typeof invPlans>("/platform/plans", { token }).then((r) => setInvPlans((r.data ?? []).filter((p) => !p.archived && p.isActive))).catch(() => undefined); }, [tab, token]);
   const [plan, setPlan] = useState<{ biz: Biz; package: "retail" | "hotel"; modules: string[] } | null>(null);
   const [created, setCreated] = useState<Created | null>(null);
   const [revoking, setRevoking] = useState<Invite | null>(null);
@@ -94,9 +97,9 @@ export default function PlatformAdmin() {
   async function createInvite(ev: React.FormEvent) {
     ev.preventDefault(); setBusy(true); setError("");
     try {
-      const r = await apiRequest<{ email: string; token: string; pin: string; expiresAt: string }>("/platform/invites", { method: "POST", token, body: inv });
+      const r = await apiRequest<{ email: string; token: string; pin: string; expiresAt: string }>("/platform/invites", { method: "POST", token, body: { ...inv, planId: inv.planId || undefined, agreedPrice: inv.agreedPrice === "" ? undefined : Number(inv.agreedPrice), trialDays: inv.trialDays === "" ? undefined : Number(inv.trialDays) } });
       if (r.data) setCreated({ email: r.data.email, link: `${window.location.origin}/#join=${r.data.token}`, pin: r.data.pin, expiresAt: r.data.expiresAt });
-      setInv({ email: "", businessName: "", note: "", autoApprove: true, package: "retail" }); await load(token);
+      setInv(blankInv); await load(token);
     } catch (e) { setError(msg(e)); } finally { setBusy(false); }
   }
   async function savePlan(ev: React.FormEvent) {
@@ -246,19 +249,33 @@ export default function PlatformAdmin() {
             <input style={input} placeholder="Business name (optional, they can change it)" value={inv.businessName} onChange={(e) => setInv({ ...inv, businessName: e.target.value })} maxLength={255} />
             <input style={input} placeholder="Note for yourself (optional)" value={inv.note} onChange={(e) => setInv({ ...inv, note: e.target.value })} maxLength={500} />
             <label style={{ fontSize: 13 }}>Package <select style={{ ...input, width: "auto" }} value={inv.package} onChange={(e) => setInv({ ...inv, package: e.target.value })}><option value="retail">Retail shop</option><option value="hotel">Hotel & restaurant</option></select></label>
+            <label style={{ fontSize: 13, display: "grid", gap: 4 }}>Plan and price on the link (optional)
+              <select style={input} value={inv.planId} onChange={(e) => setInv({ ...inv, planId: e.target.value })}>
+                <option value="">No plan: they sign up with no subscription</option>
+                {invPlans.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </label>
+            {inv.planId && (
+              <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))" }}>
+                <label style={{ fontSize: 12, display: "grid", gap: 4 }}>Billing<select style={input} value={inv.billingCycle} onChange={(e) => setInv({ ...inv, billingCycle: e.target.value })}><option value="monthly">Monthly</option><option value="annual">Annual</option><option value="one_time">One-time licence</option></select></label>
+                <label style={{ fontSize: 12, display: "grid", gap: 4 }}>Starts as<select style={input} value={inv.startMode} onChange={(e) => setInv({ ...inv, startMode: e.target.value })}><option value="pending">Waiting for first payment</option><option value="trial">Free trial</option><option value="complimentary">Complimentary</option></select></label>
+                {inv.startMode === "trial" && <label style={{ fontSize: 12, display: "grid", gap: 4 }}>Trial days<input style={input} inputMode="numeric" placeholder="plan default" value={inv.trialDays} onChange={(e) => setInv({ ...inv, trialDays: e.target.value.replace(/\D/g, "") })} /></label>}
+                {inv.startMode !== "complimentary" && <label style={{ fontSize: 12, display: "grid", gap: 4 }}>Agreed price (KES)<input style={input} inputMode="decimal" placeholder="plan price" value={inv.agreedPrice} onChange={(e) => setInv({ ...inv, agreedPrice: e.target.value.replace(/[^\d.]/g, "") })} /></label>}
+              </div>
+            )}
             <label style={{ fontSize: 13 }}><input type="checkbox" checked={inv.autoApprove} onChange={(e) => setInv({ ...inv, autoApprove: e.target.checked })} /> Approve the business automatically when they sign up (untick to review it first)</label>
             {error && <p style={{ margin: 0, color: "#b3412f", fontSize: 13 }}>{error}</p>}
             <div><button style={primary} disabled={busy}>{busy ? "Please wait..." : "Create invitation"}</button></div>
           </form>
           <div style={{ ...card, padding: 0, overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-              <thead><tr style={{ textAlign: "left", background: "#f4f8f5" }}>{["Client email", "Business", "Package", "Created", "Expires", "Status", ""].map((h) => <th key={h} style={{ padding: "10px 12px" }}>{h}</th>)}</tr></thead>
+              <thead><tr style={{ textAlign: "left", background: "#f4f8f5" }}>{["Client email", "Business", "Package and plan", "Created", "Expires", "Status", ""].map((h) => <th key={h} style={{ padding: "10px 12px" }}>{h}</th>)}</tr></thead>
               <tbody>
                 {invites.map((i) => (
                   <tr key={i.id} style={{ borderTop: "1px solid #e8eee9" }}>
                     <td style={{ padding: "10px 12px" }}>{i.email}{i.note && <><br /><small style={{ color: "#6b7a70" }}>{i.note}</small></>}</td>
                     <td style={{ padding: "10px 12px" }}>{i.businessName || "—"}</td>
-                    <td style={{ padding: "10px 12px" }}>{i.package ? PKG_LABEL[i.package] : "By business type"}</td>
+                    <td style={{ padding: "10px 12px" }}>{i.package ? PKG_LABEL[i.package] : "By business type"}{i.offer && <><br /><small style={{ color: "#176b4d" }}>{i.offer.plan}: {i.offer.startMode === "complimentary" ? "free" : `${money(i.offer.agreedPrice)}${i.offer.startMode === "trial" ? `, ${i.offer.trialDays}-day trial` : ""}`}</small></>}</td>
                     <td style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>{day(i.createdAt)}</td>
                     <td style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>{day(i.expiresAt)}</td>
                     <td style={{ padding: "10px 12px" }}>{{ active: "Waiting for the client", used: `Used ${day(i.usedAt)}`, expired: "Expired", cancelled: "Cancelled", locked: "Locked (wrong PINs)" }[i.status]}</td>

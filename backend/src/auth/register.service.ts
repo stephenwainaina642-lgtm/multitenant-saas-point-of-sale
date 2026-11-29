@@ -4,6 +4,7 @@ import prisma from "../lib/prisma.js";
 import { AppError } from "../lib/errors.js";
 import { signToken } from "../lib/token.js";
 import { checkInvite, consumeInvite } from "../platform/invites.js";
+import { startSubscriptionFromInvite } from "../platform/billing.js";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -100,6 +101,7 @@ export async function registerUser(input: RegisterInput) {
       },
     });
     if (invite) await consumeInvite(tx, invite.id, business.id);
+    if (invite?.planId) await startSubscriptionFromInvite(tx, business.id, invite, pkgDefaults.modules);
 
     const ownerRole = await tx.role.create({
       data: {

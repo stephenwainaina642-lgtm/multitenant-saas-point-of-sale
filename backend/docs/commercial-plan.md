@@ -1,6 +1,6 @@
 # nexaPOS Commercial Control Centre: audit and phased plan
 
-Date: 2026-11-28. Source: the 26-section brief. Status: Phase 1 built (2026-11-28) and tested; Phases 2 to 7 not started.
+Date: 2026-11-28. Source: the 26-section brief. Status: Phases 1, 2 (invitation offers), 3 part 1 (platform M-Pesa) and 4 built and tested; Pesapal for the platform, Phases 5 to 7 not started.
 
 ## 1. Audit: what already exists in the Super Admin
 
@@ -72,3 +72,7 @@ Owners can pay their subscription by M-Pesa from Settings > Subscription (amount
 ## 7. Phase 4: scheduler and reminders (2026-11-29)
 
 A database-backed job pass, started from outside (GitHub Actions hourly, or Super Admin > Automation > Run checks now), because the free host sleeps and cannot keep a timer. It (1) moves subscriptions whose dates ran out to grace and then expired, with history and audit rows, and (2) sends the one renewal reminder each paying business is due: 14/7/3/1 days before, on the date, 1 and 3 days overdue, and the last grace day. Safe to repeat: one run at a time (database unique index), guarded state changes, and a reminder is claimed by a unique row (business, kind, renewal date, channel) before sending; failed sends retry up to 3 times; after downtime only the latest applicable reminder goes out. No data is deleted and no money is taken. Messages are editable in the Automation tab. **E-mail only: SMS and WhatsApp are not built (no provider).** If e-mail is not set up, reminders are held back and sent once it works. See `docs/scheduler.md`.
+
+## 8. Phase 2: invitation links that carry the offer (2026-11-29)
+
+The existing single-use, expiring, PIN-protected invitation link can now carry the commercial offer: plan, billing cycle (monthly, annual, one-time), how it starts (free trial, waiting for first payment, complimentary), trial days and the agreed price. The price is fixed when the link is made, so changing the plan's list price later does not change an offer already sent. The sign-up page shows the customer their plan and price before they register. When they sign up, the subscription is created in the same database transaction as the business, so a failed sign-up leaves nothing half-made. If the plan was archived or switched off in the meantime, sign-up stops with a clear message and the link stays usable. The plan's features are added to the package's own features (a hotel keeps its hotel modules). A plan an invitation points at cannot be deleted (archive it). Links without an offer behave exactly as before. Migration `20270101090000_invite_offer` (nullable columns only). The customer billing page (status, history, receipts, pay by M-Pesa) already exists from Phase 1 under Settings > Subscription. Also added: an "Add the standard nexaPOS plans" button that creates the brochure price list without touching existing plans.

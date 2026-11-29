@@ -52,7 +52,7 @@ describe("invite-only sign-up and business approval (open sign-up OFF)", () => {
     const inv = await invite("Client@Example.com", { businessName: "Mama Njeri Mart" });
     expect(inv.token.length).toBeGreaterThan(30);
     expect(inv.pin).toMatch(/^\d{6}$/);
-    expect((await call("GET", `/auth/invite/${inv.token}`)).body.data).toEqual({ email: "client@example.com", businessName: "Mama Njeri Mart" });
+    expect((await call("GET", `/auth/invite/${inv.token}`)).body.data).toEqual({ email: "client@example.com", businessName: "Mama Njeri Mart", offer: null });
     expect((await call("GET", `/auth/invite/${"z".repeat(43)}`)).status).toBe(404);
 
     expect((await signup("someone.else@example.com", inv.token, inv.pin)).status).toBe(403); // different email
