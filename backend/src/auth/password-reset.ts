@@ -19,6 +19,8 @@ function mail() {
   }
   return cached;
 }
+/** The configured mail settings and sender (null sender = e-mail not set up). Shared with the platform's renewal reminders. */
+export const platformMailer = () => mail();
 /** Used by the platform admin: e-mails a fresh one-time reset link to this user. Returns false when e-mail is not set up. */
 export async function sendResetLinkTo(user: { id: bigint; name: string; email: string }): Promise<boolean> {
   const { config, send } = mail();
