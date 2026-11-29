@@ -80,3 +80,18 @@ The existing single-use, expiring, PIN-protected invitation link can now carry t
 ## 9. Phase 5: revenue dashboard (2026-11-29)
 
 Super Admin > Revenue: monthly and yearly recurring revenue, paying customers, money collected in a chosen period (by method and plan), a 12-month chart, payments waiting for approval and refunds shown apart, new and lost customers (the rate is approximate and says so), trials ending soon, renewals due in 30 days (including ones already late), and a CSV download of approved and refunded payments (spreadsheet-formula safe). Every figure is computed on the server from subscriptions, approved payments and subscription history; the page explains how. No migration. **Not built yet:** subscription invoices as PDFs (receipts exist from Phase 1 and say they are not tax invoices; a proper invoice needs your decision on KRA e-invoicing/eTIMS and your company details), revenue by country or sales agent (not recorded).
+
+## 10. Phase 6 (first part): support, installation and training, connection health (2026-11-29)
+
+**Support tickets.** The business owner (only) opens requests from Settings > Help and support and reads replies; every call is tied to the business in the request, so one business cannot see another's. It stays open when a subscription is restricted (a business that cannot work can still ask for help and pay). Limits: 10 new requests and 30 messages per business per hour. Super Admin > Operations > Support requests: list by status, read the conversation, reply, set priority and status; a reply is also e-mailed to the owner when e-mail is set up, and shows as "New reply" in their app either way. Replies and changes are in the admin activity log. Tickets belong to the business and are removed with it on "Erase forever".
+
+**Installation and training jobs.** Super Admin > Operations > Installation and training: customer (signed up or not), kind (installation, training, data import, other), date, fee, who is assigned, notes; requested, scheduled, done, cancelled; finished work cannot be reopened. Like payments, these are platform records and are kept when a business is erased. The fee is a record only: it does not bill anyone.
+
+**Payment connection health.** Read-only list of each business's M-Pesa and Pesapal connection: switched on or not, last connection test (a test only counts for the settings it ran against), paid and failed or unconfirmed payments in the last 7 days; connections that are on but untested or failing are highlighted. Keys and secrets are never read or shown.
+
+Migration `20270102090000_operations` (3 new tables; nothing existing changed).
+
+**Deliberately not built yet, and why**
+- **Platform staff roles.** Letting people other than you sign in to the Super Admin changes who can reach every customer's data and your money. It needs your decisions first (who, what each role may do, how they sign in, whether 2FA is mandatory). I will propose a design and wait for your approval instead of building it blind.
+- **Global settings page.** Today the settings that matter (company details on quotations, mail, M-Pesa keys) live in their own places or in server variables; a second copy in a database page would create two sources of truth. To be decided with you.
+- Notifications to you when a ticket arrives (the Operations tab shows the count; no e-mail to you yet).

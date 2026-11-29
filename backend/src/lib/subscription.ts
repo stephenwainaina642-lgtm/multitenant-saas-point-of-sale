@@ -72,5 +72,5 @@ export function nextPeriodEnd(cycle: BillingCycle, currentEnd: Date | null, peri
 /** Which methods of the request a restricted business may still use: reading and signing out. */
 export function restrictedMayProceed(method: string, baseUrl: string): boolean {
   if (method === "GET" || method === "HEAD" || method === "OPTIONS") return true;
-  return baseUrl === "/api/billing";
+  return baseUrl === "/api/billing" || baseUrl === "/api/support"; // a restricted business can still pay and still ask for help
 }

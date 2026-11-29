@@ -37,6 +37,7 @@ model Business {
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
 
+  tickets      PlatformTicket[]
   subscription       PlatformSubscription?
   menuAddons         MenuAddon[]
   memberships        BusinessUser[]
@@ -1508,4 +1509,63 @@ model PlatformMessageTemplate {
   updatedBy BigInt?  @map("updated_by")
 
   @@map("platform_message_templates")
+}
+
+/// A support request from a business owner, with a conversation. Removed together with the business.
+model PlatformTicket {
+  id              BigInt    @id @default(autoincrement())
+  publicId        String    @unique @default(dbgenerated("gen_random_uuid()")) @map("public_id") @db.Uuid
+  businessId      BigInt    @map("business_id")
+  createdByUserId BigInt?   @map("created_by_user_id")
+  subject         String    @db.VarChar(200)
+  category        String    @default("other") @db.VarChar(20)
+  priority        String    @default("normal") @db.VarChar(10)
+  status          String    @default("open") @db.VarChar(16)
+  customerUnread  Boolean   @default(false) @map("customer_unread")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+  lastMessageAt   DateTime  @default(now()) @map("last_message_at") @db.Timestamptz(6)
+  closedAt        DateTime? @map("closed_at") @db.Timestamptz(6)
+
+  business Business              @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  messages PlatformTicketMessage[]
+
+  @@index([businessId, lastMessageAt(sort: Desc)], map: "platform_tickets_business_idx")
+  @@index([status, lastMessageAt(sort: Desc)], map: "platform_tickets_status_idx")
+  @@map("platform_tickets")
+}
+
+model PlatformTicketMessage {
+  id         BigInt   @id @default(autoincrement())
+  ticketId   BigInt   @map("ticket_id")
+  authorType String   @map("author_type") @db.VarChar(10)
+  authorName String   @map("author_name") @db.VarChar(120)
+  body       String
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  ticket PlatformTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, createdAt], map: "platform_ticket_messages_ticket_idx")
+  @@map("platform_ticket_messages")
+}
+
+/// Installation, training and data-import work. A platform record: no link to the business, so it survives an erase.
+model PlatformServiceJob {
+  id           BigInt    @id @default(autoincrement())
+  publicId     String    @unique @default(dbgenerated("gen_random_uuid()")) @map("public_id") @db.Uuid
+  businessId   BigInt?   @map("business_id")
+  businessName String    @map("business_name") @db.VarChar(255)
+  kind         String    @db.VarChar(20)
+  status       String    @default("requested") @db.VarChar(12)
+  scheduledFor DateTime? @map("scheduled_for") @db.Timestamptz(6)
+  completedAt  DateTime? @map("completed_at") @db.Timestamptz(6)
+  fee          Decimal   @default(0) @db.Decimal(12, 2)
+  assignedTo   String?   @map("assigned_to") @db.VarChar(120)
+  notes        String?
+  createdBy    BigInt?   @map("created_by")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status, scheduledFor], map: "platform_service_jobs_status_idx")
+  @@map("platform_service_jobs")
 }
