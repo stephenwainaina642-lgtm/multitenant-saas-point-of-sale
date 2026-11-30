@@ -3,6 +3,8 @@ import cors from "cors";
 import helmet from "helmet";
 import { csrfGuard } from "./lib/session-cookie.js";
 import dotenv from "dotenv";
+import path from "node:path";
+import fs from "node:fs";
 import prisma from "./lib/prisma.js";
 import { requestLog } from "./middleware/request-log.js";
 import { loadConfig } from "./lib/config.js";
@@ -53,7 +55,8 @@ if (config.trustProxy) {
 
 app.disable("x-powered-by");
 if (config.isProduction) app.use(requestLog);
-app.use(helmet());
+// Plain-http shop network: do not tell browsers to upgrade to https or remember https-only.
+app.use(config.localServer ? helmet({ hsts: false, contentSecurityPolicy: { useDefaults: true, directives: { "upgrade-insecure-requests": null } } }) : helmet());
 app.use(
   cors({
     origin(origin, callback) {
@@ -67,7 +70,7 @@ app.use(
     allowedHeaders: ["Content-Type", "Authorization", "X-Business-ID", "X-Branch-ID", "Idempotency-Key", "X-Requested-With", "X-Auth-Mode", "X-Session-User"],
   })
 );
-app.use(csrfGuard(config.corsOrigins));
+app.use(csrfGuard(config.corsOrigins, config.localServer));
 app.use(express.json({ limit: "200kb" }));
 
 app.use("/api/auth/login", loginLimiter(config));
@@ -132,6 +135,13 @@ app.get("/api/health/ready", async (_req, res) => {
     res.status(503).json({ success: false, message: "Database is not reachable" });
   }
 });
+
+// Offline install: this server also hands out the web app, so tills only need its address.
+if (config.localServer && config.staticDir && fs.existsSync(path.join(config.staticDir, "index.html"))) {
+  const dir = path.resolve(config.staticDir);
+  app.use(express.static(dir, { index: false, maxAge: "1h" }));
+  app.get(/^\/(?!api\/).*/, (_req, res) => res.sendFile(path.join(dir, "index.html")));
+}
 
 app.use(notFoundHandler);
 app.use(errorHandler);

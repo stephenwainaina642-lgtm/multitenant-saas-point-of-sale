@@ -1,0 +1,53 @@
+{
+  "appId": "com.nexapos.server",
+  "productName": "nexaPOS Server",
+  "asar": false,
+  "files": [
+    "main.js",
+    "preload.js",
+    "app-config.json",
+    "offline.html",
+    "connect.html",
+    "starting.html",
+    "server/**",
+    "package.json",
+    "!server/selftest.js",
+    "!**/*.map"
+  ],
+  "extraResources": [
+    {
+      "from": "stage/backend",
+      "to": "backend"
+    },
+    {
+      "from": "stage/web",
+      "to": "web"
+    },
+    {
+      "from": "build/edition-server.json",
+      "to": "edition.json"
+    }
+  ],
+  "directories": {
+    "output": "dist-server"
+  },
+  "win": {
+    "target": [
+      {
+        "target": "nsis",
+        "arch": [
+          "x64"
+        ]
+      }
+    ],
+    "icon": "build/icon.png"
+  },
+  "nsis": {
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
+    "perMachine": false,
+    "createDesktopShortcut": true,
+    "artifactName": "nexaPOS-Server-Setup-${version}.${ext}",
+    "deleteAppDataOnUninstall": false
+  }
+}

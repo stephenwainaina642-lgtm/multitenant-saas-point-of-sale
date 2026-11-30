@@ -10,7 +10,8 @@ export const SESSION_COOKIE = "nexa_session";
 export const PLATFORM_COOKIE = "nexa_platform";
 export const PLATFORM_COOKIE_PATH = "/api/platform";
 
-const secure = () => process.env.NODE_ENV === "production";
+// An offline install is served over plain http on the shop network, where a Secure cookie would never be sent back.
+const secure = () => process.env.NODE_ENV === "production" && process.env.LOCAL_SERVER !== "1";
 // "lax" is right when the site and the API share one origin (the Vercel pass-through) or one registrable
 // domain. "none" is only for a cross-site setup and is increasingly blocked by browsers.
 const sameSite = (): "lax" | "strict" | "none" => {
@@ -68,15 +69,19 @@ export function issueSession<T extends { token: string }>(req: Request, res: Res
  * browser states an Origin, it must be one of ours. Requests that carry an Authorization header
  * are not cookie-based and are unaffected.
  */
-export function csrfGuard(allowedOrigins: string[]) {
+export function csrfGuard(allowedOrigins: string[], sameHostOk = false) {
   return (req: Request, res: Response, next: NextFunction) => {
     if (["GET", "HEAD", "OPTIONS"].includes(req.method)) return next();
     if (req.headers.authorization) return next();
     if (!readCookie(req, SESSION_COOKIE) && !readCookie(req, PLATFORM_COOKIE)) return next();
     const origin = req.headers.origin;
+    // Offline install: the till's address is whatever the server PC's address is, so "ours" means the page
+    // came from the same host:port it is talking to.
+    const sameHost = (o: string) => { try { return new URL(o).host === req.headers.host; } catch { return false; } };
+    const listed = (o: string) => allowedOrigins.includes(o) || (sameHostOk && sameHost(o));
     const bad =
       req.headers["x-requested-with"] !== "nexapos" ||
-      (typeof origin === "string" && origin !== "null" && allowedOrigins.length > 0 && !allowedOrigins.includes(origin)) ||
+      (typeof origin === "string" && origin !== "null" && (allowedOrigins.length > 0 || sameHostOk) && !listed(origin)) ||
       origin === "null";
     if (bad) return res.status(403).json({ success: false, message: "Request blocked: it did not come from the nexaPOS app." });
     next();

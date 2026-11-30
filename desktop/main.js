@@ -3,7 +3,32 @@ const { app, BrowserWindow, Menu, shell, ipcMain, dialog } = require("electron")
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
+const os = require("os");
 const { execFileSync } = require("child_process");
+
+// "server" edition (installed on the shop's main PC) also runs the shop's own database and server.
+// "cloud" edition (default) only opens a nexaPOS address: the hosted site, or the shop's server PC.
+const edition = (() => {
+  try { return JSON.parse(fs.readFileSync(path.join(process.resourcesPath, "edition.json"), "utf8")).edition === "server" ? "server" : "cloud"; }
+  catch { return "cloud"; }
+})();
+const SERVER_PORT = 5000;
+
+// https anywhere, or plain http only on this PC / the shop's own network (never the open internet).
+function allowedAppUrl(u) {
+  if (u.protocol === "https:") return true;
+  if (u.protocol !== "http:") return false;
+  const h = u.hostname;
+  if (h === "localhost" || h === "127.0.0.1") return true;
+  const m = h.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+  if (m) { const [a, b] = [Number(m[1]), Number(m[2])]; return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31); }
+  return !h.includes(".") || h.endsWith(".local") || h.endsWith(".lan");
+}
+function lanAddresses() {
+  const out = [];
+  for (const list of Object.values(os.networkInterfaces())) for (const i of list || []) if (i.family === "IPv4" && !i.internal) out.push(`http://${i.address}:${SERVER_PORT}`);
+  return out;
+}
 
 function loadAppUrl() {
   // Priority: environment variable, then a user override file, then the built-in config.
@@ -14,7 +39,7 @@ function loadAppUrl() {
   } catch { /* ignore bad override */ }
   if (!url) url = JSON.parse(fs.readFileSync(path.join(__dirname, "app-config.json"), "utf8")).appUrl;
   const parsed = new URL(url);
-  if (parsed.protocol !== "https:" && parsed.hostname !== "localhost") throw new Error("appUrl must be https");
+  if (!allowedAppUrl(parsed)) throw new Error("the address must be https, or a shop-network address such as http://192.168.1.10:5000");
   return parsed;
 }
 
@@ -37,14 +62,21 @@ function deviceCode() {
 }
 
 let win;
-function createWindow(appUrl) {
+function createWindow(appUrl, skipInitialLoad) {
   win = new BrowserWindow({
     width: 1366, height: 820, minWidth: 1024, minHeight: 640,
     backgroundColor: "#ffffff", title: "nexaPOS", show: false,
     webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   win.once("ready-to-show", () => win.show());
-  win.loadURL(appUrl.href);
+  if (edition === "server") {
+    win.on("close", (e) => {
+      if (win.__confirmed) return;
+      const c = dialog.showMessageBoxSync(win, { type: "warning", buttons: ["Keep running", "Close nexaPOS"], defaultId: 0, cancelId: 0, message: "Closing nexaPOS stops the shop server. Other tills will stop working until it is opened again." });
+      if (c === 0) e.preventDefault(); else win.__confirmed = true;
+    });
+  }
+  if (!skipInitialLoad) win.loadURL(appUrl.href);
 
   // Only the nexaPOS origin may load in the window; everything else opens in the default browser.
   const inApp = (u) => { try { return new URL(u).origin === appUrl.origin; } catch { return false; } };
@@ -62,25 +94,74 @@ function createWindow(appUrl) {
   });
 }
 
+let shopServer = null; // set in the server edition
+
+// Where the shop's data lives: shared by every Windows user of the PC, and kept when the app is updated or removed.
+function dataRoot() { return path.join(process.env.ProgramData || app.getPath("userData"), "nexaPOS", "data"); }
+
+async function startShopServer() {
+  const { startServer } = require("./server/runtime");
+  const base = path.join(process.resourcesPath);
+  const logFile = path.join(dataRoot(), "server.log");
+  fs.mkdirSync(dataRoot(), { recursive: true });
+  const log = (m) => { try { fs.appendFileSync(logFile, `${new Date().toISOString()} ${m}\n`); } catch { /* ignore */ } };
+  shopServer = await startServer({
+    dataRoot: dataRoot(), backendDir: path.join(base, "backend"), staticDir: path.join(base, "web"), port: SERVER_PORT,
+    nodeBin: process.execPath, nodeEnv: { ELECTRON_RUN_AS_NODE: "1" }, log,
+  });
+}
+
 const lock = app.requestSingleInstanceLock();
 if (!lock) app.quit();
 else {
   app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
-  app.whenReady().then(() => {
-    let appUrl;
-    try { appUrl = loadAppUrl(); } catch (e) { dialog.showErrorBox("nexaPOS", "The app address is not valid: " + e.message); return app.quit(); }
+  app.whenReady().then(async () => {
     ipcMain.handle("desktop:version", () => app.getVersion());
     ipcMain.handle("desktop:device-code", () => deviceCode());
+    ipcMain.handle("desktop:edition", () => edition);
     ipcMain.handle("desktop:printers", async () => (win ? (await win.webContents.getPrintersAsync()).map((p) => ({ name: p.name, isDefault: p.isDefault })) : []));
+    ipcMain.handle("desktop:set-url", (_e, raw) => {
+      let u; try { u = new URL(String(raw).trim()); } catch { return { ok: false, message: "That is not a web address." }; }
+      if (!allowedAppUrl(u)) return { ok: false, message: "Use https://..., or the shop server address such as http://192.168.1.10:5000" };
+      fs.mkdirSync(app.getPath("userData"), { recursive: true });
+      fs.writeFileSync(path.join(app.getPath("userData"), "config.json"), JSON.stringify({ appUrl: u.origin }));
+      setTimeout(() => { app.relaunch(); app.exit(0); }, 200);
+      return { ok: true };
+    });
+
+    const showAddresses = () => dialog.showMessageBox({ message: "Other tills in the shop open this address:\n\n" + (lanAddresses().join("\n") || "(no network found)") + "\n\nKeep this PC on while the shop is open." });
+    const about = () => dialog.showMessageBox({ message: `nexaPOS ${edition === "server" ? "shop server" : "desktop"} ${app.getVersion()}\nDevice code: ${deviceCode()}` });
+    const help = [{ label: "About nexaPOS", click: about }];
+    if (edition === "server") help.unshift({ label: "Address for other tills", click: showAddresses });
+    else help.unshift({ label: "Change server address", click: () => win && win.loadFile(path.join(__dirname, "connect.html")) });
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       { label: "nexaPOS", submenu: [
         { label: "Reload", accelerator: "CmdOrCtrl+R", click: () => win && win.reload() },
         { label: "Full screen", role: "togglefullscreen" },
         { label: "Zoom in", role: "zoomIn" }, { label: "Zoom out", role: "zoomOut" }, { label: "Reset zoom", role: "resetZoom" },
         { type: "separator" }, { label: "Exit", role: "quit" } ] },
-      { label: "Help", submenu: [{ label: "About nexaPOS", click: () => dialog.showMessageBox({ message: `nexaPOS desktop ${app.getVersion()}\nDevice code: ${deviceCode()}` }) }] },
+      { label: "Help", submenu: help },
     ]));
-    createWindow(appUrl);
+
+    if (edition === "server") {
+      const appUrl = new URL(`http://localhost:${SERVER_PORT}`);
+      createWindow(appUrl, true);
+      win.loadFile(path.join(__dirname, "starting.html"));
+      try { await startShopServer(); }
+      catch (e) { dialog.showErrorBox("nexaPOS could not start the shop server", String(e.message) + "\n\nDetails are in " + path.join(dataRoot(), "server.log")); return app.quit(); }
+      win.loadURL(appUrl.href);
+      return;
+    }
+    let appUrl;
+    try { appUrl = loadAppUrl(); } catch (e) { dialog.showErrorBox("nexaPOS", "The app address is not valid: " + e.message); return app.quit(); }
+    createWindow(appUrl, false);
+  });
+
+  let quitting = false;
+  app.on("before-quit", (e) => {
+    if (!shopServer || quitting) return;
+    e.preventDefault(); quitting = true;
+    shopServer.stop().catch(() => {}).finally(() => app.exit(0));
   });
   app.on("window-all-closed", () => app.quit());
 }

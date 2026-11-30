@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><title>nexaPOS</title>
+<body style="font-family:Segoe UI,sans-serif;display:grid;place-items:center;height:100vh;margin:0;background:#f6faf7;color:#14391f">
+<form id="f" style="width:min(440px,90vw)">
+<h2>Server address</h2>
+<p>Type the address of the shop server, for example <b>http://192.168.1.10:5000</b>. The main PC shows it under Help &gt; Address for other tills. For the online version use <b>https://multitenant-saas-point-of-sale.vercel.app</b>.</p>
+<input id="u" style="width:100%;padding:10px;font-size:15px;box-sizing:border-box" placeholder="http://192.168.1.10:5000" autofocus>
+<p id="m" style="color:#b42318;min-height:1.2em"></p>
+<button style="background:#16a34a;color:#fff;border:0;padding:10px 20px;border-radius:6px;font-size:15px;cursor:pointer">Save and open</button>
+</form>
+<script>
+document.getElementById("f").onsubmit = async (e) => { e.preventDefault();
+  const r = await window.nexaDesktopSetup.setUrl(document.getElementById("u").value);
+  if (!r.ok) document.getElementById("m").textContent = r.message; };
+</script></body>

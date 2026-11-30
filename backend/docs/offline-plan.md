@@ -28,3 +28,14 @@ Sync touches sales, stock and money, so it needs the owner's approval before any
 ## Honest limits
 - Windows installs cannot be run from the build sandbox; every step needs a test on a real PC.
 - Multi-till over the shop network depends on the shop's Wi-Fi/cable. The server PC must be on for tills to work.
+
+## Status: step 1 (30 Nov 2026)
+Built: backend `LOCAL_SERVER=1` mode (plain http, no HSTS, non-Secure cookie, tills on the same address accepted, serves the web app), own migration runner, secrets generated on the PC, bundled PostgreSQL 18.7 started by the app, "nexaPOS Server" installer (GitHub Actions job `server`), till edition accepts a shop-network address (Help > Change server address).
+Verified on Linux here: whole stack started from an empty folder, all 68 migrations applied, a business registered, server restarted, data still there (`desktop/server/selftest.js`), plus 3 API tests.
+NOT verified: anything on Windows (embedded PostgreSQL on Windows, Windows Firewall prompt, the installer, a second PC connecting).
+Known gaps for later steps:
+- No backups yet (step 2). The bundled PostgreSQL has no pg_dump, so backups will copy a consistent snapshot another way.
+- No update path yet (step 4); migrations run at start-up and refuse to continue if an applied migration changed or the database is newer than the app.
+- Sign-up is open on the shop server so the owner can create the business on first start. Locking it after the first business is a to-do.
+- No licence check yet (step 3). The data folder is `C:\ProgramData\nexaPOS\data`; uninstalling keeps it.
+- Plain http: browsers will not install the offline service worker on till PCs that use a LAN address, so the desktop till app is the supported till.
