@@ -20,7 +20,7 @@ describe("offline install: the server also serves the web app over plain http", 
     fs.writeFileSync(path.join(dir, "assets", "app.js"), "console.log('app')");
     await resetData();
     // Production mode, as the installed app runs, but with the local-server switch.
-    srv = startServer(PORT, { NODE_ENV: "production", LOCAL_SERVER: "1", STATIC_DIR: dir, JWT_SECRET: "local-server-test-secret-0123456789abcdef", OPEN_REGISTRATION: "1" });
+    srv = startServer(PORT, { NODE_ENV: "production", LOCAL_SERVER: "1", LICENCE_DIR: path.join(dir, "licence"), STATIC_DIR: dir, JWT_SECRET: "local-server-test-secret-0123456789abcdef", OPEN_REGISTRATION: "1" });
     await waitForHealth(`${base}/api/health`, 20_000, srv);
     // register through the API of this server (bearer mode keeps the helper simple)
     shop = await registerTenant("Local Shop");
@@ -75,7 +75,7 @@ describe("offline shop server: sign-up closes once the first business exists", (
   const open = async () => (await (await fetch(`${b2}/api/auth/signup-mode`)).json()).data.open as boolean;
   beforeAll(async () => {
     await resetData();
-    s2 = startServer(P2, { NODE_ENV: "production", LOCAL_SERVER: "1", JWT_SECRET: "local-server-test-secret-0123456789abcdef", OPEN_REGISTRATION: "1" });
+    s2 = startServer(P2, { NODE_ENV: "production", LOCAL_SERVER: "1", LICENCE_DIR: path.join(os.tmpdir(), "nexa-lic-p2"), JWT_SECRET: "local-server-test-secret-0123456789abcdef", OPEN_REGISTRATION: "1" });
     await waitForHealth(`${b2}/api/health`, 20_000, s2);
   }, 60_000);
   afterAll(async () => { await s2?.stop(); });
