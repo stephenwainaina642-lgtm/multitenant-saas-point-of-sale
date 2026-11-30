@@ -7,6 +7,7 @@ const { spawn } = require("child_process");
 const { Client } = require("pg");
 const { migrate } = require("./migrate");
 const { loadOrCreateSecrets } = require("./secrets");
+const { startPostgres, msg } = require("./postgres");
 const { createBackup, restoreBackup, backupName, pruneBackups } = require("./backup");
 
 const DB_NAME = "nexapos";
@@ -39,22 +40,14 @@ async function startServer(opts) {
 
   if (!(await portFree(port))) throw new Error(`Port ${port} is already in use. Close the other program (or another copy of nexaPOS) and try again.`);
 
-  const { default: EmbeddedPostgres } = await import("embedded-postgres");
   const dbDir = path.join(opts.dataRoot, "db");
-  const pg = new EmbeddedPostgres({
-    databaseDir: dbDir, user: DB_USER, password: secrets.dbPassword, port: dbPort, persistent: true,
-    initdbFlags: ["-E", "UTF8"], // never the old Windows code page: names with accents or other scripts must be stored correctly
-    postgresFlags: ["-c", "listen_addresses=127.0.0.1", "-c", "timezone=UTC"],
-    onLog: (m) => log("[db] " + String(m).trim()), onError: (m) => log("[db!] " + String(m).trim()),
-    ...(opts.pgExtra || {}),
-  });
-  if (!fs.existsSync(path.join(dbDir, "PG_VERSION"))) { log("creating the database folder"); await pg.initialise(); }
-  await pg.start();
+  const pg = await startPostgres({ dbDir, port: dbPort, user: DB_USER, password: secrets.dbPassword, log, pgExtra: opts.pgExtra,
+    extraFlags: ["-c", "listen_addresses=127.0.0.1", "-c", "timezone=UTC"] });
 
   let backend = null;
   const stop = async () => {
     if (backend && backend.exitCode === null) { backend.kill(); await new Promise((r) => { backend.once("exit", r); setTimeout(r, 5000); }); }
-    try { await pg.stop(); } catch (e) { log("database stop: " + e.message); }
+    try { await pg.stop(); } catch (e) { log("database stop: " + msg(e)); }
   };
 
   try {
@@ -115,7 +108,7 @@ async function startServer(opts) {
       finally { await startBackend(); }
     });
     return { stop, port, dbPort, backup, restore };
-  } catch (e) { await stop(); throw e; }
+  } catch (e) { await stop(); throw new Error(msg(e)); }
 }
 
 module.exports = { startServer };

@@ -202,7 +202,7 @@ else {
       createWindow(appUrl, true);
       win.loadFile(path.join(__dirname, "starting.html"));
       try { await startShopServer(); }
-      catch (e) { dialog.showErrorBox("nexaPOS could not start the shop server", String(e.message) + "\n\nDetails are in " + path.join(dataRoot(), "server.log")); return app.quit(); }
+      catch (e) { dialog.showErrorBox("nexaPOS could not start the shop server", String((e && e.message) || e) + "\n\nDetails are in " + path.join(dataRoot(), "server.log")); return app.quit(); }
       win.loadURL(appUrl.href);
       setTimeout(autoBackupTick, 60_000);
       setInterval(autoBackupTick, 60 * 60 * 1000);
