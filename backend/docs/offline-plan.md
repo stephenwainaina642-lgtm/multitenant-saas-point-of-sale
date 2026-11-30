@@ -30,7 +30,7 @@ Sync touches sales, stock and money, so it needs the owner's approval before any
 - Multi-till over the shop network depends on the shop's Wi-Fi/cable. The server PC must be on for tills to work.
 
 ## Status: step 1 (30 Nov 2026)
-Built: backend `LOCAL_SERVER=1` mode (plain http, no HSTS, non-Secure cookie, tills on the same address accepted, serves the web app), own migration runner, secrets generated on the PC, bundled PostgreSQL 18.7 started by the app, "nexaPOS Server" installer (GitHub Actions job `server`), till edition accepts a shop-network address (Help > Change server address).
+Built: backend `LOCAL_SERVER=1` mode (plain http, no HSTS, non-Secure cookie, tills on the same address accepted, serves the web app), own migration runner, secrets generated on the PC, bundled PostgreSQL 17.12 started by the app, "nexaPOS Server" installer (GitHub Actions job `server`), till edition accepts a shop-network address (Help > Change server address).
 Verified on Linux here: whole stack started from an empty folder, all 68 migrations applied, a business registered, server restarted, data still there (`desktop/server/selftest.js`), plus 3 API tests.
 NOT verified: anything on Windows (embedded PostgreSQL on Windows, Windows Firewall prompt, the installer, a second PC connecting).
 Known gaps for later steps:
@@ -53,3 +53,6 @@ Verified on Linux: 17 new tests (rules, check-in with a fake server, and a real 
 NOT verified: the new Settings > Licence screen was type-checked and built but not looked at in a browser; nothing on Windows.
 Decisions made by me that you should confirm: the 14-day trial for unlicensed installs; terminal and module limits in a licence are NOT enforced yet (only staff and branches).
 To switch licensing on: generate the key pair (docs/licensing.md), put the PUBLIC key in `desktop/build/edition-server.json` (`licencePublicKey`) and rebuild the server installer. The public key is not secret.
+
+## First Windows test (30 Nov 2026): PostgreSQL 18 crashed
+On a real Windows PC the bundled PostgreSQL 18 `initdb` crashed with 0xC0000005 in its last step (post-bootstrap initialization), with default locale, `--locale=C` and the builtin locale provider alike. Nothing was left behind (initdb removes the half-made folder). Locale is therefore not the cause. Switched the bundle to PostgreSQL 17.12 and set the database encoding to UTF8 (the default had picked WIN1252). Next result decides whether the cause was version 18 or the PC's security software.
