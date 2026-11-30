@@ -1,5 +1,5 @@
 {
   "edition": "server",
-  "licencePublicKey": "MCowBQYDK2VwAyEAyiw09JCXFLmqsnwk+e0Ah/yYiIQGE9dk+/2QoREwG8w=",
+  "licencePublicKey": "MCowBQYDK2VwAyEASTavoHg79iY9tyufLq9UR+OU5QOFKSjfdFuOPyqWdSA=",
   "checkInUrl": "https://multitenant-saas-point-of-sale.vercel.app/api/licences/check-in"
 }
