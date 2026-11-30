@@ -35,7 +35,7 @@ Verified on Linux here: whole stack started from an empty folder, all 68 migrati
 NOT verified: anything on Windows (embedded PostgreSQL on Windows, Windows Firewall prompt, the installer, a second PC connecting).
 Known gaps for later steps:
 - No update path yet (step 4); migrations run at start-up and refuse to continue if an applied migration changed or the database is newer than the app.
-- Sign-up is open on the shop server so the owner can create the business on first start. Locking it after the first business is a to-do.
+- Sign-up on the shop server is open only until the first business exists (done, tested).
 - (Licence check: done in step 3, below.) The data folder is `C:\ProgramData\nexaPOS\data`; uninstalling keeps it.
 - Plain http: browsers will not install the offline service worker on till PCs that use a LAN address, so the desktop till app is the supported till.
 
@@ -59,3 +59,7 @@ On a real Windows PC the bundled PostgreSQL 18 `initdb` crashed with 0xC0000005 
 
 ## Second Windows test (30 Nov 2026): PostgreSQL 17 created the database; start refused for an administrator account
 PostgreSQL 17.12 initialised fine (so 18 was the cause of the first crash). Then starting `postgres.exe` directly was refused: "Execution of PostgreSQL by a user with administrative permissions is not permitted". The app hung because that failure surfaced as an empty error that was never shown. Fixed: on Windows the database is started and stopped through PostgreSQL's own `pg_ctl` (it drops administrator rights safely, and stops gracefully instead of being force-killed), start has a 90-second limit, and errors are always shown with the database log's last lines. Verified on Linux as a normal user with the pg_ctl path forced (`NEXAPOS_PGCTL=1`); NOT verified on Windows.
+
+## Status: step 4, updates (partly done, 30 Nov 2026)
+Done and tested on Linux (`desktop/server/update-selftest.js`): when a new version brings database changes to an existing install, a safety backup is made first (`C:\ProgramData\nexaPOS\data\backups-before-update`); if that backup cannot be made, the update is NOT applied and the data is untouched; a fresh install or a restart with nothing new makes no extra backup. Migrations are additive only and the runner refuses a changed or unknown migration.
+NOT done: delivering a new version to a PC (auto-update). That needs a place to host the installers and a decision on how customers get updates (automatic download, or you send them the installer). Today an update = run the new installer over the old one; the data folder is kept.
