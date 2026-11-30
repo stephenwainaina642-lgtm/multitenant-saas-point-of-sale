@@ -24,3 +24,6 @@ dist/
 # Logs and local settings
 *.log
 .vscode/
+
+# written by a running shop server (first-start date); never commit
+backend/licence/
