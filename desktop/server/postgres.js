@@ -37,7 +37,7 @@ async function startPostgres(opts) {
   }
 
   const bins = await binaries();
-  const ctl = bins.pg_ctl + (process.platform === "win32" ? ".exe" : "");
+  const ctl = process.platform === "win32" && !/\.exe$/i.test(bins.pg_ctl) ? bins.pg_ctl + ".exe" : bins.pg_ctl; // the Windows package may or may not include .exe
   const base = ["-D", opts.dbDir];
   const logfile = path.join(path.dirname(opts.dbDir), "postgres.log");
   // A copy left running by a crash would block the new one: shut it down cleanly first.
