@@ -43,6 +43,7 @@ async function startServer(opts) {
   const dbDir = path.join(opts.dataRoot, "db");
   const pg = new EmbeddedPostgres({
     databaseDir: dbDir, user: DB_USER, password: secrets.dbPassword, port: dbPort, persistent: true,
+    initdbFlags: ["-E", "UTF8"], // never the old Windows code page: names with accents or other scripts must be stored correctly
     postgresFlags: ["-c", "listen_addresses=127.0.0.1", "-c", "timezone=UTC"],
     onLog: (m) => log("[db] " + String(m).trim()), onError: (m) => log("[db!] " + String(m).trim()),
     ...(opts.pgExtra || {}),
