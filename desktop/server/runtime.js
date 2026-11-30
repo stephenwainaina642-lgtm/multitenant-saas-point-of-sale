@@ -77,6 +77,9 @@ async function startServer(opts) {
           NODE_ENV: "production", LOCAL_SERVER: "1", PORT: String(port), STATIC_DIR: opts.staticDir || "",
           DATABASE_URL: databaseUrl, JWT_SECRET: secrets.jwtSecret, INTEGRATIONS_ENCRYPTION_KEY: secrets.integrationsKey, JOBS_TOKEN: secrets.jobsToken,
           OPEN_REGISTRATION: "1",
+          // Licence (Phase 7): the public key is in the installer; an empty key means licensing is not switched on.
+          LICENCE_PUBLIC_KEY: (opts.licence && opts.licence.publicKey) || "", LICENCE_CHECKIN_URL: (opts.licence && opts.licence.checkInUrl) || "",
+          LICENCE_DIR: path.join(opts.dataRoot, "licence"), DEVICE_ID: (opts.licence && opts.licence.deviceId) || "",
         },
         stdio: ["ignore", "pipe", "pipe"], windowsHide: true,
       });

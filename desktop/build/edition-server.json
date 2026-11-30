@@ -1,1 +1,5 @@
-{"edition":"server"}
+{
+  "edition": "server",
+  "licencePublicKey": "",
+  "checkInUrl": "https://multitenant-saas-point-of-sale.vercel.app/api/licences/check-in"
+}

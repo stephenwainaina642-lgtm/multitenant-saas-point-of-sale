@@ -42,6 +42,8 @@ import roleRoutes from "./roles/role.routes.js";
 import taxRoutes from "./tax/tax.routes.js";
 import integrationRoutes from "./modules/integrations/integration.routes.js";
 import employeeRoutes from "./employees/employee.routes.js";
+import localLicenceRoutes from "./licence/local-licence.routes.js";
+import { currentLocalStatus, checkInNow, localMayProceed } from "./lib/local-licence.js";
 
 dotenv.config();
 
@@ -81,7 +83,19 @@ app.use("/api/auth/change-password", loginLimiter(config)); // stops guessing th
 app.use("/api/auth/confirm-password", loginLimiter(config)); // same, for the check done before setting an offline PIN
 app.use("/api/auth/forgot-password", loginLimiter(config)); // stops mail-bombing an address
 app.use("/api/auth/reset-password", loginLimiter(config)); // stops guessing reset tokens
+app.use("/api/local-licence", loginLimiter(config)); // stops guessing at the licence endpoint
 app.use("/api/platform/login", loginLimiter(config)); // password + authenticator code guessing
+// Offline shop server: an unlicensed/expired/withdrawn install turns read-only (viewing and exporting still work).
+if (config.localServer) {
+  app.use("/api", (req, res, next) => {
+    const st = currentLocalStatus();
+    if (st.restricted && !localMayProceed(req.method, req.originalUrl.split("?")[0] ?? "")) {
+      return res.status(402).json({ success: false, code: "LICENCE_RESTRICTED", message: st.message });
+    }
+    next();
+  });
+  app.use("/api/local-licence", localLicenceRoutes);
+}
 app.use("/api/platform", platformRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/businesses", businessRoutes);
@@ -155,6 +169,11 @@ async function start() {
     process.exit(1);
   }
 
+  if (config.localServer) {
+    // Renew the licence when the internet is there; the shop keeps working without it until the offline window ends.
+    setTimeout(() => void checkInNow().catch(() => undefined), 15_000).unref();
+    setInterval(() => void checkInNow().catch(() => undefined), 6 * 3600_000).unref();
+  }
   const server = app.listen(PORT, () => {
     console.log(`POS backend running on port ${PORT} (${config.nodeEnv})`);
   });

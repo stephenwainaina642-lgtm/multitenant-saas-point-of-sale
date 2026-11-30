@@ -36,7 +36,7 @@ NOT verified: anything on Windows (embedded PostgreSQL on Windows, Windows Firew
 Known gaps for later steps:
 - No update path yet (step 4); migrations run at start-up and refuse to continue if an applied migration changed or the database is newer than the app.
 - Sign-up is open on the shop server so the owner can create the business on first start. Locking it after the first business is a to-do.
-- No licence check yet (step 3). The data folder is `C:\ProgramData\nexaPOS\data`; uninstalling keeps it.
+- (Licence check: done in step 3, below.) The data folder is `C:\ProgramData\nexaPOS\data`; uninstalling keeps it.
 - Plain http: browsers will not install the offline service worker on till PCs that use a LAN address, so the desktop till app is the supported till.
 
 ## Status: step 2, backups (30 Nov 2026)
@@ -45,3 +45,11 @@ Restore loads the file into a NEW database, checks it first (damaged files are r
 Verified on Linux (`node server/backup-selftest.js`): backup, checksum, a deliberately damaged file refused with no change, restore returns the earlier state, later sign-ups work after restore (id counters reset), old database kept.
 NOT verified on Windows. Not built: automatic copy to a second place; a backup made by a newer app cannot be restored into an older one (refused with a message).
 Limit to tell customers: encrypted payment credentials saved in the app (M-Pesa etc.) are readable only with a key stored in `server-secrets.json` on that PC. Restoring onto a different PC needs those credentials entered again, unless that file is copied too.
+
+## Status: step 3, licence check (30 Nov 2026)
+Built: `backend/src/lib/local-licence.ts` (rules), `/api/local-licence` (state, install a file, check in), read-only guard on the shop server, licence limits for staff and branches, hourly-ish check-in (15 s after start, then every 6 hours), Settings > Licence panel and a top banner in the web app. The installer passes the PC's device code, the public key and the check-in address to the server.
+Rules: no public key in the installer = licensing off (nothing enforced). With a key: no licence = 14-day trial from first start (LICENCE_TRIAL_DAYS), then read-only. A genuine licence for THIS PC follows docs/licensing.md (offline window, grace days, term end). A withdrawal learned at check-in makes the install read-only until a different valid licence is installed. A clock set back by more than a day makes it read-only. Read-only means viewing, exporting and signing in still work; nothing is deleted.
+Verified on Linux: 17 new tests (rules, check-in with a fake server, and a real running shop server: trial, forged and wrong-PC files refused, valid file accepted, branch limit enforced, withdrawn -> read-only -> new licence lifts it). Full suite 719/719.
+NOT verified: the new Settings > Licence screen was type-checked and built but not looked at in a browser; nothing on Windows.
+Decisions made by me that you should confirm: the 14-day trial for unlicensed installs; terminal and module limits in a licence are NOT enforced yet (only staff and branches).
+To switch licensing on: generate the key pair (docs/licensing.md), put the PUBLIC key in `desktop/build/edition-server.json` (`licencePublicKey`) and rebuild the server installer. The public key is not secret.
