@@ -4,6 +4,10 @@
  */
 export type AppConfig = {
   port: number;
+  /** Offline install on a shop network: plain http, same-origin tills, serves the web screens itself (LOCAL_SERVER=1). */
+  localServer: boolean;
+  /** Folder with the built web app to serve (STATIC_DIR). Only used by the offline install. */
+  staticDir: string | null;
   nodeEnv: string;
   isProduction: boolean;
   jwtSecret: string;
@@ -52,6 +56,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
 
   return {
     port: Number(env.PORT) || 5000,
+    localServer: env.LOCAL_SERVER === "1",
+    staticDir: (env.STATIC_DIR ?? "").trim() || null,
     nodeEnv,
     isProduction,
     jwtSecret,

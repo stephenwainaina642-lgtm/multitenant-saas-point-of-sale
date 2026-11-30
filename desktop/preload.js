@@ -7,3 +7,4 @@ contextBridge.exposeInMainWorld("nexaDesktop", {
   deviceCode: () => ipcRenderer.invoke("desktop:device-code"),
   printers: () => ipcRenderer.invoke("desktop:printers"),
 });
+contextBridge.exposeInMainWorld("nexaDesktopSetup", { setUrl: (u) => ipcRenderer.invoke("desktop:set-url", u) });

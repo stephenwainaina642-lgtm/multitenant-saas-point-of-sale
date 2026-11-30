@@ -8,7 +8,9 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win --x64 --publish never"
+    "dist": "electron-builder --win --x64 --publish never",
+    "dist:server": "electron-builder --config electron-builder.server.json --win --x64 --publish never",
+    "selftest": "node server/selftest.js ./.selftest-data"
   },
   "devDependencies": {
     "electron": "^45.5.0",
@@ -17,17 +19,44 @@
   "build": {
     "appId": "com.nexapos.desktop",
     "productName": "nexaPOS",
-    "files": ["main.js", "preload.js", "app-config.json", "offline.html", "package.json"],
-    "directories": { "output": "dist" },
+    "files": [
+      "main.js",
+      "preload.js",
+      "app-config.json",
+      "offline.html",
+      "connect.html",
+      "package.json",
+      "!node_modules/embedded-postgres/**",
+      "!node_modules/@embedded-postgres/**",
+      "!node_modules/pg/**",
+      "!node_modules/pg-*/**",
+      "!node_modules/pgpass/**",
+      "!node_modules/postgres-*/**"
+    ],
+    "directories": {
+      "output": "dist"
+    },
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "build/icon.png"
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "perMachine": false,
-      "createDesktopShortcut": true
+      "createDesktopShortcut": true,
+      "artifactName": "nexaPOS-Setup-${version}.${ext}"
     }
+  },
+  "dependencies": {
+    "embedded-postgres": "18.7.0-beta.19",
+    "pg": "8.23.1"
   }
 }

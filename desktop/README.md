@@ -16,3 +16,11 @@ Edit `desktop/app-config.json` (`appUrl`, must be https) and rebuild. For one PC
 - Unsigned: Windows SmartScreen will warn "unknown publisher" until a code-signing certificate is added.
 - Receipt printing uses the normal Windows print dialog. Silent printing to a thermal printer is not built yet.
 - No auto-update yet.
+
+## Shop server edition (offline install, stage 2 step 1)
+GitHub > Actions > "Build Windows desktop app" > Run workflow builds two installers: `nexapos-windows-installer` (till/online) and `nexapos-server-installer` (nexaPOS Server).
+- Install **nexaPOS Server** on the shop's main PC. First start takes about a minute. Allow Windows Firewall on the **private** network when asked.
+- Help > Address for other tills shows `http://<PC address>:5000`.
+- On the other PCs install the normal nexaPOS app, then Help > Change server address and type that address.
+- Data lives in `C:\ProgramData\nexaPOS\data` (log: `server.log`). Uninstalling keeps it.
+- Not verified on Windows yet: test on two real PCs before selling.

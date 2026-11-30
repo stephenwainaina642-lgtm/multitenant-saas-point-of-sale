@@ -6,7 +6,7 @@ on:
     tags: ["desktop-v*"]
 
 jobs:
-  build:
+  till:
     runs-on: windows-latest
     defaults:
       run:
@@ -22,3 +22,47 @@ jobs:
         with:
           name: nexapos-windows-installer
           path: desktop/dist/*.exe
+
+  server:
+    # The shop-server edition: bundles PostgreSQL, the backend and the web app (offline install, stage 2 step 1).
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build backend
+        working-directory: backend
+        shell: bash
+        run: |
+          npm ci
+          DATABASE_URL=postgresql://x@localhost/x npx prisma generate --config prisma7.config.ts
+          npx tsc
+      - name: Build web app
+        working-directory: frontend
+        run: |
+          npm ci
+          npx vite build
+      - name: Stage files
+        shell: bash
+        run: |
+          mkdir -p desktop/stage/backend desktop/stage/web
+          cp -r backend/dist desktop/stage/backend/dist
+          cp -r backend/prisma/migrations desktop/stage/backend/prisma-migrations
+          mkdir -p desktop/stage/backend/prisma && mv desktop/stage/backend/prisma-migrations desktop/stage/backend/prisma/migrations
+          cp backend/package.json backend/package-lock.json desktop/stage/backend/
+          (cd desktop/stage/backend && npm ci --omit=dev --ignore-scripts)
+          # Tools only needed to build or inspect the database: the installed app never runs them.
+          (cd desktop/stage/backend/node_modules && rm -rf prisma effect @electric-sql @types @prisma/studio-core @prisma/dev @prisma/engines @prisma/fetch-engine @prisma/get-platform @prisma/query-plan-executor @prisma/config)
+          cp -r frontend/dist/. desktop/stage/web/
+      - name: Build server installer
+        working-directory: desktop
+        shell: bash
+        run: |
+          npm ci
+          test -f node_modules/@embedded-postgres/windows-x64/native/bin/postgres.exe || { echo "Windows PostgreSQL files missing"; exit 1; }
+          npm run dist:server
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nexapos-server-installer
+          path: desktop/dist-server/*.exe
