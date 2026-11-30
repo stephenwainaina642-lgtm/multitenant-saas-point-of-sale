@@ -111,6 +111,51 @@ async function startShopServer() {
   });
 }
 
+// ---- Backups (server edition) ----
+const settingsFile = () => path.join(dataRoot(), "settings.json");
+const readSettings = () => { try { return JSON.parse(fs.readFileSync(settingsFile(), "utf8")); } catch { return {}; } };
+const backupFolder = () => readSettings().backupFolder || path.join(dataRoot(), "..", "backups");
+const todayStamp = () => { const d = new Date(), p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`; };
+let lastBackupMessage = "";
+
+async function backupNow(manual) {
+  if (!shopServer) return;
+  try {
+    const r = await shopServer.backup(backupFolder());
+    lastBackupMessage = `Last backup: ${new Date().toLocaleString()}`;
+    if (manual) dialog.showMessageBox(win, { message: "Backup saved.", detail: r.file + "\n\nCopy backups to a USB drive or another PC too: a backup on the same PC does not survive a broken disk." });
+  } catch (e) {
+    lastBackupMessage = "Last backup FAILED: " + e.message;
+    dialog.showMessageBox(win, { type: "error", message: "The backup did not work.", detail: String(e.message) });
+  }
+}
+function autoBackupTick() {
+  try {
+    const folder = backupFolder();
+    const have = fs.existsSync(folder) && fs.readdirSync(folder).some((f) => f.startsWith("nexapos-backup-" + todayStamp()) && f.endsWith(".nxb"));
+    if (!have) backupNow(false);
+  } catch { /* try again next hour */ }
+}
+async function chooseBackupFolder() {
+  const r = await dialog.showOpenDialog(win, { properties: ["openDirectory", "createDirectory"], title: "Where should backups be saved?" });
+  if (r.canceled || !r.filePaths[0]) return;
+  fs.mkdirSync(dataRoot(), { recursive: true });
+  fs.writeFileSync(settingsFile(), JSON.stringify({ ...readSettings(), backupFolder: r.filePaths[0] }));
+  dialog.showMessageBox(win, { message: "Backups will be saved to:\n" + r.filePaths[0] });
+}
+async function restoreFromBackup() {
+  const pick = await dialog.showOpenDialog(win, { title: "Choose a nexaPOS backup", defaultPath: backupFolder(), filters: [{ name: "nexaPOS backup", extensions: ["nxb"] }], properties: ["openFile"] });
+  if (pick.canceled || !pick.filePaths[0]) return;
+  const sure = dialog.showMessageBoxSync(win, { type: "warning", buttons: ["Cancel", "Restore this backup"], defaultId: 0, cancelId: 0,
+    message: "Replace the shop's current data with this backup?", detail: "Everything entered after the backup was made will be missing. Your current data is NOT deleted: it is kept aside inside the database so support can bring it back. Tills are interrupted for a moment." });
+  if (sure !== 1) return;
+  try {
+    await shopServer.restore(pick.filePaths[0]);
+    win.loadURL(`http://localhost:${SERVER_PORT}`);
+    dialog.showMessageBox(win, { message: "The backup was restored." });
+  } catch (e) { dialog.showMessageBox(win, { type: "error", message: "The backup could not be restored. Nothing was changed.", detail: String(e.message) }); }
+}
+
 const lock = app.requestSingleInstanceLock();
 if (!lock) app.quit();
 else {
@@ -132,6 +177,14 @@ else {
     const showAddresses = () => dialog.showMessageBox({ message: "Other tills in the shop open this address:\n\n" + (lanAddresses().join("\n") || "(no network found)") + "\n\nKeep this PC on while the shop is open." });
     const about = () => dialog.showMessageBox({ message: `nexaPOS ${edition === "server" ? "shop server" : "desktop"} ${app.getVersion()}\nDevice code: ${deviceCode()}` });
     const help = [{ label: "About nexaPOS", click: about }];
+    const backupMenu = edition === "server" ? [{ label: "Backups", submenu: [
+      { label: "Back up now", click: () => backupNow(true) },
+      { label: "Backup folder...", click: chooseBackupFolder },
+      { label: "Open backup folder", click: () => { fs.mkdirSync(backupFolder(), { recursive: true }); shell.openPath(backupFolder()); } },
+      { label: "Restore from a backup...", click: restoreFromBackup },
+      { type: "separator" },
+      { label: "A backup is made automatically once a day", enabled: false },
+    ] }] : [];
     if (edition === "server") help.unshift({ label: "Address for other tills", click: showAddresses });
     else help.unshift({ label: "Change server address", click: () => win && win.loadFile(path.join(__dirname, "connect.html")) });
     Menu.setApplicationMenu(Menu.buildFromTemplate([
@@ -140,6 +193,7 @@ else {
         { label: "Full screen", role: "togglefullscreen" },
         { label: "Zoom in", role: "zoomIn" }, { label: "Zoom out", role: "zoomOut" }, { label: "Reset zoom", role: "resetZoom" },
         { type: "separator" }, { label: "Exit", role: "quit" } ] },
+      ...backupMenu,
       { label: "Help", submenu: help },
     ]));
 
@@ -150,6 +204,8 @@ else {
       try { await startShopServer(); }
       catch (e) { dialog.showErrorBox("nexaPOS could not start the shop server", String(e.message) + "\n\nDetails are in " + path.join(dataRoot(), "server.log")); return app.quit(); }
       win.loadURL(appUrl.href);
+      setTimeout(autoBackupTick, 60_000);
+      setInterval(autoBackupTick, 60 * 60 * 1000);
       return;
     }
     let appUrl;

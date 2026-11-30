@@ -11,7 +11,7 @@
     "starting.html",
     "server/**",
     "package.json",
-    "!server/selftest.js",
+    "!server/*selftest.js",
     "!**/*.map"
   ],
   "extraResources": [

@@ -24,3 +24,4 @@ GitHub > Actions > "Build Windows desktop app" > Run workflow builds two install
 - On the other PCs install the normal nexaPOS app, then Help > Change server address and type that address.
 - Data lives in `C:\ProgramData\nexaPOS\data` (log: `server.log`). Uninstalling keeps it.
 - Not verified on Windows yet: test on two real PCs before selling.
+- Backups menu (server edition): Back up now, Backup folder..., Open backup folder, Restore from a backup... A daily backup runs automatically. Point the folder at a USB drive, or copy the files elsewhere: a backup on the same PC does not survive a broken disk.

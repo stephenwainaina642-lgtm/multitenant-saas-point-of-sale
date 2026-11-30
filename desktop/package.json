@@ -57,6 +57,7 @@
   },
   "dependencies": {
     "embedded-postgres": "18.7.0-beta.19",
-    "pg": "8.23.1"
+    "pg": "8.23.1",
+    "pg-copy-streams": "7.0.0"
   }
 }
