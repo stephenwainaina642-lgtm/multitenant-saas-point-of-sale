@@ -66,3 +66,24 @@ describe("offline install: the server also serves the web app over plain http", 
     expect((await change("http://evil.example")).status).toBe(403);
   });
 });
+
+describe("offline shop server: sign-up closes once the first business exists", () => {
+  const P2 = 5969; const b2 = `http://127.0.0.1:${P2}`;
+  let s2: RunningServer;
+  const reg = async (n: string) => (await fetch(`${b2}/api/auth/register`, { method: "POST", headers: { "content-type": "application/json", "x-auth-mode": "bearer" },
+    body: JSON.stringify({ name: "O", email: `${n}-${Date.now()}@nexa-test.example`, password: PASSWORD, businessName: `Shop ${n}`, businessType: "retail" }) })).status;
+  const open = async () => (await (await fetch(`${b2}/api/auth/signup-mode`)).json()).data.open as boolean;
+  beforeAll(async () => {
+    await resetData();
+    s2 = startServer(P2, { NODE_ENV: "production", LOCAL_SERVER: "1", JWT_SECRET: "local-server-test-secret-0123456789abcdef", OPEN_REGISTRATION: "1" });
+    await waitForHealth(`${b2}/api/health`, 20_000, s2);
+  }, 60_000);
+  afterAll(async () => { await s2?.stop(); });
+
+  it("lets the owner create the first business, then refuses everyone else", async () => {
+    expect(await open()).toBe(true);
+    expect(await reg("first")).toBe(201);
+    expect(await open()).toBe(false);
+    expect(await reg("second")).toBe(403);
+  });
+});

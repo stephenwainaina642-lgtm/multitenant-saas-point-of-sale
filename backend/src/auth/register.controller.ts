@@ -1,3 +1,4 @@
+import { registrationOpen } from "./registration.js";
 import type { NextFunction, Request, Response } from "express";
 import { registerUser } from "./register.service.js";
 import { loadConfig } from "../lib/config.js";
@@ -25,7 +26,7 @@ export async function registerController(
       businessName,
       ...(businessType !== undefined && { businessType }),
       invite: { token: inviteToken, pin: invitePin },
-      openRegistration: loadConfig().openRegistration,
+      openRegistration: await registrationOpen(),
     });
 
     return res.status(201).json({

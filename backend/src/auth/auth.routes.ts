@@ -1,3 +1,4 @@
+import { registrationOpen } from "./registration.js";
 import { Router } from "express";
 import { changePasswordController, confirmPasswordController, loginController, logoutController } from "./auth.controller.js";
 import { authenticate } from "./auth.middleware.js";
@@ -12,7 +13,7 @@ const router = Router();
 router.post("/login", loginController);
 router.post("/register", registerController);
 // Sign-up page support: is open sign-up on, and what is this invitation link for?
-router.get("/signup-mode", (_req, res) => { res.json({ success: true, data: { open: loadConfig().openRegistration } }); });
+router.get("/signup-mode", async (_req, res, next) => { try { res.json({ success: true, data: { open: await registrationOpen() } }); } catch (e) { next(e); } });
 router.get("/invite/:token", async (req, res, next) => {
   try { res.json({ success: true, data: await inviteInfo(req.params.token) }); } catch (e) { next(e); }
 });

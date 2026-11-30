@@ -50,4 +50,15 @@ async function migrate(client, migrationsDir, log = () => {}, only = null) {
   return { applied: count, total: names.length };
 }
 
-module.exports = { migrate };
+/** Names of migrations not yet applied, and how many are already applied (0 = a brand-new database). */
+async function pendingMigrations(client, migrationsDir) {
+  const names = fs.readdirSync(migrationsDir, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && fs.existsSync(path.join(migrationsDir, d.name, "migration.sql"))).map((d) => d.name).sort();
+  const has = await client.query("select to_regclass('public._prisma_migrations') as t");
+  if (!has.rows[0].t) return { pending: names, applied: 0 };
+  const { rows } = await client.query("select migration_name from _prisma_migrations where finished_at is not null and rolled_back_at is null");
+  const done = new Set(rows.map((r) => r.migration_name));
+  return { pending: names.filter((n) => !done.has(n)), applied: done.size };
+}
+
+module.exports = { migrate, pendingMigrations };
