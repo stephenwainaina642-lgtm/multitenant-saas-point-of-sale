@@ -73,7 +73,7 @@ export function LocalLicencePanel() {
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         <label style={{ ...btn, display: "inline-block", opacity: busy ? 0.6 : 1 }}>
           Install licence file
-          <input type="file" accept=".json,.nexalic,application/json" disabled={busy} style={{ display: "none" }} onChange={(e) => { void install(e.target.files?.[0]); e.target.value = ""; }} />
+          <input type="file" accept=".nexalicence,.nexalic,.json,application/json" disabled={busy} style={{ display: "none" }} onChange={(e) => { void install(e.target.files?.[0]); e.target.value = ""; }} />
         </label>
         <button style={ghost} disabled={busy} onClick={() => void checkNow()}>Check licence now (needs internet)</button>
       </div>
