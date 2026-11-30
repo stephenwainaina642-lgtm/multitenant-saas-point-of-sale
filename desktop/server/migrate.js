@@ -5,7 +5,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 
-async function migrate(client, migrationsDir, log = () => {}) {
+async function migrate(client, migrationsDir, log = () => {}, only = null) {
   await client.query(`create table if not exists _prisma_migrations (
     id varchar(36) primary key not null, checksum varchar(64) not null, finished_at timestamptz,
     migration_name varchar(255) not null, logs text, rolled_back_at timestamptz,
@@ -13,7 +13,8 @@ async function migrate(client, migrationsDir, log = () => {}) {
 
   const names = fs.readdirSync(migrationsDir, { withFileTypes: true })
     .filter((d) => d.isDirectory() && fs.existsSync(path.join(migrationsDir, d.name, "migration.sql")))
-    .map((d) => d.name).sort();
+    .map((d) => d.name).sort()
+    .filter((n) => !only || only.has(n));
 
   const { rows } = await client.query(`select migration_name, checksum, finished_at, rolled_back_at from _prisma_migrations`);
   const applied = new Map(rows.filter((r) => r.finished_at && !r.rolled_back_at).map((r) => [r.migration_name, r.checksum]));
@@ -21,7 +22,7 @@ async function migrate(client, migrationsDir, log = () => {}) {
   if (unfinished.length) throw new Error(`Migration ${unfinished[0].migration_name} did not finish earlier. Not touching the data: contact nexaPOS support.`);
 
   // A database that is newer than this app must not be opened by older code.
-  const known = new Set(names);
+  const known = new Set(fs.readdirSync(migrationsDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name));
   for (const name of applied.keys()) if (!known.has(name)) throw new Error(`The database has a change (${name}) that this version of nexaPOS does not know. Install the newer version.`);
 
   let count = 0;

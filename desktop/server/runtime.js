@@ -7,6 +7,7 @@ const { spawn } = require("child_process");
 const { Client } = require("pg");
 const { migrate } = require("./migrate");
 const { loadOrCreateSecrets } = require("./secrets");
+const { createBackup, restoreBackup, backupName, pruneBackups } = require("./backup");
 
 const DB_NAME = "nexapos";
 const DB_USER = "nexapos";
@@ -68,22 +69,48 @@ async function startServer(opts) {
     finally { await db.end(); }
 
     const databaseUrl = `postgresql://${DB_USER}:${encodeURIComponent(secrets.dbPassword)}@127.0.0.1:${dbPort}/${DB_NAME}`;
-    backend = spawn(opts.nodeBin || process.execPath, [path.join(opts.backendDir, "dist", "server.js")], {
-      cwd: opts.backendDir,
-      env: {
-        ...process.env, ...(opts.nodeEnv || {}),
-        NODE_ENV: "production", LOCAL_SERVER: "1", PORT: String(port), STATIC_DIR: opts.staticDir || "",
-        DATABASE_URL: databaseUrl, JWT_SECRET: secrets.jwtSecret, INTEGRATIONS_ENCRYPTION_KEY: secrets.integrationsKey, JOBS_TOKEN: secrets.jobsToken,
-        OPEN_REGISTRATION: "1",
-      },
-      stdio: ["ignore", "pipe", "pipe"], windowsHide: true,
+    const startBackend = async () => {
+      backend = spawn(opts.nodeBin || process.execPath, [path.join(opts.backendDir, "dist", "server.js")], {
+        cwd: opts.backendDir,
+        env: {
+          ...process.env, ...(opts.nodeEnv || {}),
+          NODE_ENV: "production", LOCAL_SERVER: "1", PORT: String(port), STATIC_DIR: opts.staticDir || "",
+          DATABASE_URL: databaseUrl, JWT_SECRET: secrets.jwtSecret, INTEGRATIONS_ENCRYPTION_KEY: secrets.integrationsKey, JOBS_TOKEN: secrets.jobsToken,
+          OPEN_REGISTRATION: "1",
+        },
+        stdio: ["ignore", "pipe", "pipe"], windowsHide: true,
+      });
+      backend.stdout.on("data", (d) => log("[app] " + String(d).trim()));
+      backend.stderr.on("data", (d) => log("[app!] " + String(d).trim()));
+      let early = null;
+      backend.once("exit", (c) => { early = c; });
+      await waitFor(async () => { if (early !== null) throw new Error("the server program stopped (code " + early + ")"); const r = await fetch(`http://127.0.0.1:${port}/api/health/ready`); return r.ok; }, 60000, "The shop server");
+    };
+    const stopBackend = async () => {
+      if (backend && backend.exitCode === null) { backend.kill(); await new Promise((r) => { backend.once("exit", r); setTimeout(r, 8000); }); }
+      backend = null;
+    };
+    await startBackend();
+    const conn = { host: "127.0.0.1", port: dbPort, user: DB_USER, password: secrets.dbPassword, database: DB_NAME };
+    const migrationsDir = path.join(opts.backendDir, "prisma", "migrations");
+    let busy = false;
+    const exclusive = async (fn) => { if (busy) throw new Error("A backup or restore is already running."); busy = true; try { return await fn(); } finally { busy = false; } };
+
+    /** Backup into folder (online, consistent). Returns the file written. */
+    const backup = (folder) => exclusive(async () => {
+      fs.mkdirSync(folder, { recursive: true });
+      const r = await createBackup({ conn, file: path.join(folder, backupName()), appVersion: opts.appVersion || "", migrationsDir });
+      try { pruneBackups(folder, opts.keepBackups || 30); } catch (e) { log("prune: " + e.message); }
+      return r;
     });
-    backend.stdout.on("data", (d) => log("[app] " + String(d).trim()));
-    backend.stderr.on("data", (d) => log("[app!] " + String(d).trim()));
-    let early = null;
-    backend.once("exit", (c) => { early = c; });
-    await waitFor(async () => { if (early !== null) throw new Error("the server program stopped (code " + early + ")"); const r = await fetch(`http://127.0.0.1:${port}/api/health/ready`); return r.ok; }, 60000, "The shop server");
-    return { stop, port, dbPort };
+    /** Restore from a backup file: stops the server, swaps the database (old one kept), starts again. */
+    const restore = (file) => exclusive(async () => {
+      await require("./backup").verifyBackup(file); // fail early, before the tills are interrupted
+      await stopBackend();
+      try { return await restoreBackup({ conn: { ...conn }, file, liveDb: DB_NAME, migrationsDir, log }); }
+      finally { await startBackend(); }
+    });
+    return { stop, port, dbPort, backup, restore };
   } catch (e) { await stop(); throw e; }
 }
 

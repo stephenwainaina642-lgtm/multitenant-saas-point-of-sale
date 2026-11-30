@@ -34,8 +34,14 @@ Built: backend `LOCAL_SERVER=1` mode (plain http, no HSTS, non-Secure cookie, ti
 Verified on Linux here: whole stack started from an empty folder, all 68 migrations applied, a business registered, server restarted, data still there (`desktop/server/selftest.js`), plus 3 API tests.
 NOT verified: anything on Windows (embedded PostgreSQL on Windows, Windows Firewall prompt, the installer, a second PC connecting).
 Known gaps for later steps:
-- No backups yet (step 2). The bundled PostgreSQL has no pg_dump, so backups will copy a consistent snapshot another way.
 - No update path yet (step 4); migrations run at start-up and refuse to continue if an applied migration changed or the database is newer than the app.
 - Sign-up is open on the shop server so the owner can create the business on first start. Locking it after the first business is a to-do.
 - No licence check yet (step 3). The data folder is `C:\ProgramData\nexaPOS\data`; uninstalling keeps it.
 - Plain http: browsers will not install the offline service worker on till PCs that use a LAN address, so the desktop till app is the supported till.
+
+## Status: step 2, backups (30 Nov 2026)
+Built: `desktop/server/backup.js`. Backups are made online from one consistent snapshot, saved as a checksummed `.nxb` file. Automatic once a day (checked hourly; first check a minute after start), plus Backups > Back up now. The newest 30 are kept; only files named `nexapos-backup-*.nxb` are ever removed. Default folder `C:\ProgramData\nexaPOS\backups`; Backups > Backup folder... can point at a USB drive.
+Restore loads the file into a NEW database, checks it first (damaged files are refused before anything changes), then swaps names. The previous database is kept as `nexapos_before_restore_<time>`, never dropped, so a wrong restore can be undone by support. If the swap fails, the shop's data is put back.
+Verified on Linux (`node server/backup-selftest.js`): backup, checksum, a deliberately damaged file refused with no change, restore returns the earlier state, later sign-ups work after restore (id counters reset), old database kept.
+NOT verified on Windows. Not built: automatic copy to a second place; a backup made by a newer app cannot be restored into an older one (refused with a message).
+Limit to tell customers: encrypted payment credentials saved in the app (M-Pesa etc.) are readable only with a key stored in `server-secrets.json` on that PC. Restoring onto a different PC needs those credentials entered again, unless that file is copied too.
