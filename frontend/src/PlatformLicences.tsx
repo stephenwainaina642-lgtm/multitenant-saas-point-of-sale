@@ -82,7 +82,7 @@ export function LicencesTab({ token }: { token: string }) {
       )}
       <div style={{ ...card, display: "grid", gap: 8, fontSize: 13, background: "#fffdf5" }}>
         <strong>Before you rely on this</strong>
-        <span>nexaPOS has no installable local app yet, so nothing checks these files today. This screen issues and manages them so the installer can use them when it exists. A licence stops edited or copied files; it cannot stop someone who modifies the installed program, and a computer that never goes online cannot learn about a revocation until its offline period ends.</span>
+        <span>The nexaPOS Server installer checks these files: that they are genuine, made for that computer, and not expired. The installer carries the public key shown above, so it must be the key of the private key on your server. A licence stops edited or copied files; it cannot stop someone who modifies the installed program, and a computer that never goes online cannot learn about a revocation until its offline period ends. Terminal and module limits are not enforced yet, only staff and branch limits.</span>
       </div>
 
       <div style={{ ...card, display: "grid", gap: 8 }}>
