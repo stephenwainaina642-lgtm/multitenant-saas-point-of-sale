@@ -1,0 +1,30 @@
+# nexaPOS offline install (stage 2) - plan
+
+Decisions from the owner (30 Nov 2026):
+- Customers can sync their offline data to the cloud. Sync may be sold as a paid extra.
+- Other PCs in the shop connect to the main PC (one server PC, several tills).
+
+## Shape
+- Server PC: installer bundles PostgreSQL + the backend, runs them as a background service, listens on the shop network (LAN) on a fixed port.
+- Till PCs: the desktop app (or a browser) opens `http://<server PC address>:<port>`. No internet needed. The desktop app must accept a private-network http address (today it only accepts https or localhost).
+- Windows Firewall: the installer asks permission to open the port for the private network only.
+- Licence (Phase 7): installer asks for a licence file, bound to the server PC's device code. Modules in the licence decide features. "cloud-sync" is a module, so selling sync = issuing a licence with that module.
+
+## Steps (each ends with something testable on a real Windows PC)
+1. Bundled database + backend as a service, migrations applied on first start, till PCs can connect.
+2. Automatic daily backups (to a folder the customer chooses, e.g. USB), restore button that never overwrites without confirmation.
+3. Licence check at start-up and on the settings page; offline window and grace days as in docs/licensing.md.
+4. Updates that keep the data (additive migrations only; backup is taken before every update).
+5. Cloud sync (needs design sign-off first, see below).
+
+## Cloud sync - proposed design, NOT approved yet
+Sync touches sales, stock and money, so it needs the owner's approval before any code.
+- Phase A, one-way: the offline shop pushes new and changed records to its cloud business. The cloud copy is for reports and backup. Sales and payments are append-only, so there is nothing to conflict. Safe first version.
+- Phase B, two-way (later): changes made in the cloud reach the shop. Needs conflict rules for products, prices and stock counts (stock must be recomputed from movements, not overwritten).
+- Each record needs a permanent unique id that is the same offline and in the cloud (today ids are database numbers, which differ between databases). This is a schema change and needs its own approved, additive migration.
+- A cloud business that is also used online and offline at once is NOT supported in Phase A.
+- Sync only runs while the licence has the cloud-sync module and the cloud subscription is active. Expiry never deletes data.
+
+## Honest limits
+- Windows installs cannot be run from the build sandbox; every step needs a test on a real PC.
+- Multi-till over the shop network depends on the shop's Wi-Fi/cable. The server PC must be on for tills to work.
