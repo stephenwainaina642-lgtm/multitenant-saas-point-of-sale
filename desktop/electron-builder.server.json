@@ -49,5 +49,6 @@
     "createDesktopShortcut": true,
     "artifactName": "nexaPOS-Server-Setup-${version}.${ext}",
     "deleteAppDataOnUninstall": false
-  }
+  },
+  "afterPack": "build/after-pack.js"
 }

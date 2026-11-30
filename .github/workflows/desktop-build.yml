@@ -62,6 +62,8 @@ jobs:
           npm ci
           test -f node_modules/@embedded-postgres/windows-x64/native/bin/postgres.exe || { echo "Windows PostgreSQL files missing"; exit 1; }
           npm run dist:server
+          test -f dist-server/win-unpacked/resources/backend/node_modules/express/package.json || { echo "backend libraries are missing from the installer"; exit 1; }
+          test -f dist-server/win-unpacked/resources/backend/dist/server.js || { echo "backend is missing from the installer"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: nexapos-server-installer
