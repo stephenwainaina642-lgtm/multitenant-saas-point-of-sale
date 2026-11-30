@@ -5,7 +5,7 @@ const path = require("path");
 const net = require("net");
 const { spawn } = require("child_process");
 const { Client } = require("pg");
-const { migrate } = require("./migrate");
+const { migrate, pendingMigrations } = require("./migrate");
 const { loadOrCreateSecrets } = require("./secrets");
 const { startPostgres, msg } = require("./postgres");
 const { createBackup, restoreBackup, backupName, pruneBackups } = require("./backup");
@@ -59,8 +59,18 @@ async function startServer(opts) {
 
     const db = new Client({ host: "127.0.0.1", port: dbPort, user: DB_USER, password: secrets.dbPassword, database: DB_NAME });
     await db.connect();
-    try { const r = await migrate(db, path.join(opts.backendDir, "prisma", "migrations"), log); log(`migrations: ${r.applied} new, ${r.total} total`); }
-    finally { await db.end(); }
+    const migDir = opts.migrationsDir || path.join(opts.backendDir, "prisma", "migrations");
+    try {
+      // An update that changes the database starts with a safety copy. If the copy cannot be made, nothing is changed.
+      const { pending, applied } = await pendingMigrations(db, migDir);
+      if (applied > 0 && pending.length > 0) {
+        const folder = opts.preUpdateBackupDir || path.join(opts.dataRoot, "backups-before-update");
+        log(`update: ${pending.length} database change(s) pending, making a safety backup first`);
+        try { fs.mkdirSync(folder, { recursive: true }); await createBackup({ conn: { host: "127.0.0.1", port: dbPort, user: DB_USER, password: secrets.dbPassword, database: DB_NAME }, file: path.join(folder, backupName()), appVersion: opts.appVersion || "", migrationsDir: migDir }); }
+        catch (e) { throw new Error("The safety backup before the update could not be made, so the update was NOT applied and your data is unchanged: " + msg(e)); }
+      }
+      const r = await migrate(db, migDir, log); log(`migrations: ${r.applied} new, ${r.total} total`);
+    } finally { await db.end(); }
 
     const databaseUrl = `postgresql://${DB_USER}:${encodeURIComponent(secrets.dbPassword)}@127.0.0.1:${dbPort}/${DB_NAME}`;
     const startBackend = async () => {
@@ -89,7 +99,7 @@ async function startServer(opts) {
     };
     await startBackend();
     const conn = { host: "127.0.0.1", port: dbPort, user: DB_USER, password: secrets.dbPassword, database: DB_NAME };
-    const migrationsDir = path.join(opts.backendDir, "prisma", "migrations");
+    const migrationsDir = opts.migrationsDir || path.join(opts.backendDir, "prisma", "migrations");
     let busy = false;
     const exclusive = async (fn) => { if (busy) throw new Error("A backup or restore is already running."); busy = true; try { return await fn(); } finally { busy = false; } };
 
