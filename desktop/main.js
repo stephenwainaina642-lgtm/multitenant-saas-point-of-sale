@@ -8,10 +8,8 @@ const { execFileSync } = require("child_process");
 
 // "server" edition (installed on the shop's main PC) also runs the shop's own database and server.
 // "cloud" edition (default) only opens a nexaPOS address: the hosted site, or the shop's server PC.
-const edition = (() => {
-  try { return JSON.parse(fs.readFileSync(path.join(process.resourcesPath, "edition.json"), "utf8")).edition === "server" ? "server" : "cloud"; }
-  catch { return "cloud"; }
-})();
+const editionFile = (() => { try { return JSON.parse(fs.readFileSync(path.join(process.resourcesPath, "edition.json"), "utf8")); } catch { return {}; } })();
+const edition = editionFile.edition === "server" ? "server" : "cloud";
 const SERVER_PORT = 5000;
 
 // https anywhere, or plain http only on this PC / the shop's own network (never the open internet).
@@ -108,6 +106,8 @@ async function startShopServer() {
   shopServer = await startServer({
     dataRoot: dataRoot(), backendDir: path.join(base, "backend"), staticDir: path.join(base, "web"), port: SERVER_PORT,
     nodeBin: process.execPath, nodeEnv: { ELECTRON_RUN_AS_NODE: "1" }, log,
+    licence: { publicKey: editionFile.licencePublicKey || "", checkInUrl: editionFile.checkInUrl || "", deviceId: deviceCode() },
+    appVersion: app.getVersion(),
   });
 }
 
