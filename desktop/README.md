@@ -25,3 +25,21 @@ GitHub > Actions > "Build Windows desktop app" > Run workflow builds two install
 - Data lives in `C:\ProgramData\nexaPOS\data` (log: `server.log`). Uninstalling keeps it.
 - Not verified on Windows yet: test on two real PCs before selling.
 - Backups menu (server edition): Back up now, Backup folder..., Open backup folder, Restore from a backup... A daily backup runs automatically. Point the folder at a USB drive, or copy the files elsewhere: a backup on the same PC does not survive a broken disk.
+
+## Updates for shop servers
+
+Installed shop servers (version 0.2.0 and later; an older install must be reinstalled once by hand) check GitHub for a newer
+release 2 minutes after start and every 12 hours, and from **Help > Check for updates...**. Nothing downloads or installs
+unless the owner clicks **Install now**. When they do: download, then a backup, then the database is stopped cleanly, then the
+installer runs. If the download or backup fails, nothing is installed and the shop carries on as before.
+
+To publish an update (the repository must stay public, or updates cannot be downloaded without a login):
+
+1. Make sure the code you want is on the branch (`upload-pos-app`).
+2. Create a tag `vX.Y.Z` (for example `v0.2.0`; it must be higher than what shops have) and push it, or create it from GitHub: Releases > Draft a new release > choose a new tag. The "Build Windows desktop app" workflow then builds the installer, stamps that version into it and publishes a GitHub Release with the installer and `latest.yml`.
+3. Shops see the update at their next check.
+
+Limits: the installer is not code-signed (Windows may show a SmartScreen warning), and the updater trusts GitHub over https plus the
+sha512 in `latest.yml`. Keep two-step sign-in on the GitHub account. Tested here: the update flow and its ordering
+(`server/updater-selftest.js`) and the `latest.yml` writer. Not tested here: an actual Windows install over an older version;
+do that once with two versions before relying on it.

@@ -50,5 +50,11 @@
     "artifactName": "nexaPOS-Server-Setup-${version}.${ext}",
     "deleteAppDataOnUninstall": false
   },
-  "afterPack": "build/after-pack.js"
+  "afterPack": "build/after-pack.js",
+  "publish": {
+    "provider": "github",
+    "owner": "stephenwainaina642-lgtm",
+    "repo": "multitenant-saas-point-of-sale",
+    "releaseType": "release"
+  }
 }
