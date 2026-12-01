@@ -96,3 +96,6 @@
   .receipt-print-area table, .receipt-print-area td { font-size: 12pt !important; }
   .receipt-print-area h3, .sale-receipt-print-area > h1 { font-size: 18pt !important; }
 }
+
+.stock-print-area { display: none; }
+@media print { .stock-print-area { display: block !important; } }
