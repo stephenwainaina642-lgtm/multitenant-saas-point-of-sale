@@ -381,6 +381,7 @@ export default function ProductsWorkspace() {
       </datalist>
       <CategoriesPanel categories={categories} starter={starter} onChanged={categoriesChanged} />
       {can("products.manage") && <ImportPanel kind="products" onImported={() => void loadProducts()} />}
+      {can("products.manage") && <ImportPanel kind="prices" existing={products} onImported={() => void loadProducts()} />}
       <article className="panel" style={{ padding: 24 }}>
         <div className="panel-heading">
           <div>

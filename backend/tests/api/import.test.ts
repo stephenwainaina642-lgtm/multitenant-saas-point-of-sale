@@ -125,3 +125,79 @@ describe("CSV import (products and customers)", () => {
     expect(await count("customers", t.businessId)).toBe(3);
   });
 });
+
+describe("CSV price update for existing products", () => {
+  beforeAll(resetData);
+  const price = async (t: any, sku: string) => { const p = (await get("/products", t)).body.data.find((x: any) => x.sku === sku); return [Number(p.sellingPrice), Number(p.costPrice)]; };
+
+  it("previews old and new prices, saves nothing on a preview, then updates only prices and audits each change", async () => {
+    const t = await registerTenant("Price Shop");
+    await post("/import/products", t, { rows: [
+      { name: "Perfume A", sku: "PA", costPrice: "1000", sellingPrice: "2500", stockQuantity: "5" },
+      { name: "Perfume B", sku: "PB", costPrice: "1200", sellingPrice: "2500", stockQuantity: "3" },
+      { name: "Perfume C", sku: "PC", costPrice: "900", sellingPrice: "2000", stockQuantity: "2" },
+    ] });
+    const movementsBefore = await count("inventory_movements", t.businessId);
+    const rows = [
+      { sku: "pa", sellingPrice: "3,000" },                  // matched by SKU, any case
+      { name: "perfume b", sellingPrice: "2800", costPrice: "1500" }, // matched by name, below-cost not an error
+      { sku: "PC", sellingPrice: "2000" },                    // same price: unchanged
+    ];
+    const dry = await post("/import/prices", t, { rows, dryRun: true });
+    expect(dry.status, JSON.stringify(dry.body)).toBe(200);
+    expect(dry.body.data.changes).toHaveLength(2);
+    expect(dry.body.data.unchanged).toBe(1);
+    expect(dry.body.data.changes[0]).toMatchObject({ sku: "PA", oldSelling: "2500.00", newSelling: "3000.00", belowCost: false });
+    expect(await price(t, "PA")).toEqual([2500, 1000]);      // preview saved nothing
+
+    const res = await post("/import/prices", t, { rows });
+    expect(res.status).toBe(201); expect(res.body.data.created).toBe(2);
+    expect(await price(t, "PA")).toEqual([3000, 1000]);
+    expect(await price(t, "PB")).toEqual([2800, 1500]);
+    expect(await price(t, "PC")).toEqual([2000, 900]);
+    expect(await count("inventory_movements", t.businessId)).toBe(movementsBefore); // stock untouched
+    const audit = await query(`select details from audit_logs where business_id = $1 and action = 'product.price_update' order by id`, [t.businessId]);
+    expect(audit).toHaveLength(2);
+    expect((audit[0] as any).details.selling).toEqual({ from: "2500.00", to: "3000.00" });
+  });
+
+  it("changes nothing when any row is wrong", async () => {
+    const t = await registerTenant("Price Shop 2");
+    await post("/import/products", t, { rows: [{ name: "Item", sku: "IT", costPrice: "10", sellingPrice: "20" }] });
+    const bad = await post("/import/prices", t, { rows: [
+      { sku: "IT", sellingPrice: "99" },
+      { sku: "NOPE", sellingPrice: "5" },          // unknown product
+      { sku: "IT", sellingPrice: "50" },           // same product twice
+      { name: "Item" },                            // no price given
+      { sku: "IT2", sellingPrice: "-4" },
+    ] });
+    expect(bad.status).toBe(422);
+    expect((bad.body.data.errors as any[]).map((e) => `${e.row}:${e.field}`)).toEqual(expect.arrayContaining(["2:SKU", "3:Product", "4:Selling price"]));
+    expect(await price(t, "IT")).toEqual([20, 10]);
+  });
+
+  it("needs permission to manage products", async () => {
+    const owner = await registerTenant("Price Shop 3");
+    const cashier = await addEmployee(owner, "cashier");
+    const r = await post("/import/prices", cashier, { rows: [{ sku: "X", sellingPrice: "1" }] });
+    expect(r.status).toBe(403);
+  });
+});
+
+describe("large product import", () => {
+  beforeAll(resetData);
+  it("imports 300 products with opening stock quickly, with matching stock and movements", async () => {
+    const t = await registerTenant("Big Import Shop");
+    const rows = Array.from({ length: 300 }, (_, i) => ({ name: `Item ${i}`, sku: `S${i}`, sellingPrice: "2500", stockQuantity: String((i % 7) + (i % 5 === 0 ? 0 : 1)), category: i % 2 ? "Men's" : "Women's" }));
+    const started = Date.now();
+    const res = await post("/import/products", t, { rows: rows.slice(0, 300) });
+    expect(res.status, JSON.stringify(res.body).slice(0, 300)).toBe(201);
+    expect(Date.now() - started).toBeLessThan(5000);
+    const withStock = rows.filter((r) => Number(r.stockQuantity) > 0);
+    expect(await count("products", t.businessId)).toBe(300);
+    expect(await count("inventory_movements", t.businessId)).toBe(withStock.length);
+    const products = (await get("/products", t)).body.data;
+    for (const r of [rows[1]!, rows[10]!, rows[299]!]) expect(Number(products.find((p: any) => p.sku === r.sku).stockQuantity)).toBe(Number(r.stockQuantity));
+    expect(await ledgerViolations()).toEqual([]);
+  });
+});

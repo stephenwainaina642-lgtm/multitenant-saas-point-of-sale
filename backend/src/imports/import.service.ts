@@ -1,6 +1,5 @@
 import { phoneNumber, validPersonName } from "../lib/validate.js";
 import prisma from "../lib/prisma.js";
-import { addBranchStock } from "../branches/branch-stock.js";
 import { AppError } from "../lib/errors.js";
 import { centsToString, milliToString, parseMoney, parseQuantity } from "../lib/money.js";
 
@@ -12,7 +11,8 @@ const MAX_MILLI = 999_999_999_999n;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export type RowError = { row: number; field: string; message: string };
-export type ImportResult = { dryRun: boolean; total: number; valid: number; created: number; errors: RowError[]; newCategories?: string[] };
+export type PriceChange = { row: number; name: string; sku: string | null; oldSelling: string; newSelling: string; oldCost: string; newCost: string; belowCost: boolean };
+export type ImportResult = { dryRun: boolean; total: number; valid: number; created: number; errors: RowError[]; newCategories?: string[]; changes?: PriceChange[]; unchanged?: number };
 
 type Raw = Record<string, unknown>;
 
@@ -149,21 +149,32 @@ export async function importProducts(businessId: bigint, userId: bigint, input: 
     for (const [key, name] of newNames) {
       byName.set(key, (await tx.category.create({ data: { businessId, name } })).id);
     }
-    for (const { category, ...p } of good) {
-      const product = await tx.product.create({
-        data: { businessId, ...p, stockQuantity: "0.000", categoryId: category ? byName.get(category.toLowerCase()) ?? null : null, isActive: true },
+    // Batched on purpose: a few queries for the whole file instead of several per product. Over a slow connection to a hosted
+    // database (hundreds of round trips) the one-by-one version could run past the time limit and fail halfway.
+    const created = await tx.product.createManyAndReturn({
+      data: good.map(({ category, ...p }) => ({
+        businessId, ...p, stockQuantity: "0.000", categoryId: category ? byName.get(category.toLowerCase()) ?? null : null, isActive: true,
+      })),
+      select: { id: true, name: true },
+    });
+    // Names are unique within the file (checked above), so they pair each new product with its opening stock.
+    const idByName = new Map(created.map((c) => [c.name.toLowerCase(), c.id]));
+    const withStock = good.map((p) => ({ id: idByName.get(p.name.toLowerCase())!, qty: p.stockQuantity })).filter((x) => Number(x.qty) > 0);
+    if (withStock.length > 0) {
+      // Opening stock goes into the branch the import was run in (Main when none is given).
+      const target = branchId ?? (await tx.branch.findFirstOrThrow({ where: { businessId, isMain: true } })).id;
+      await tx.$executeRaw`
+        INSERT INTO branch_stock (branch_id, product_id, business_id, quantity)
+        SELECT ${target}::bigint, t.product_id, ${businessId}::bigint, t.qty
+        FROM unnest(${withStock.map((x) => x.id)}::bigint[], ${withStock.map((x) => x.qty)}::numeric[]) AS t(product_id, qty)
+        ON CONFLICT (branch_id, product_id)
+        DO UPDATE SET quantity = branch_stock.quantity + EXCLUDED.quantity, updated_at = now()`;
+      await tx.inventoryMovement.createMany({
+        data: withStock.map((x) => ({
+          businessId, branchId: target, productId: x.id, type: "IN" as const, quantity: x.qty,
+          reference: "OPENING-STOCK", notes: "Opening stock recorded by product import",
+        })),
       });
-      if (Number(p.stockQuantity) > 0) {
-        // Opening stock goes into the branch the import was run in (Main when none is given).
-        const target = branchId ?? (await tx.branch.findFirstOrThrow({ where: { businessId, isMain: true } })).id;
-        await addBranchStock(tx, businessId, target, product.id, p.stockQuantity);
-        await tx.inventoryMovement.create({
-          data: {
-            businessId, branchId: target, productId: product.id, type: "IN", quantity: p.stockQuantity,
-            reference: "OPENING-STOCK", notes: "Opening stock recorded by product import",
-          },
-        });
-      }
     }
     await tx.auditLog.create({
       data: { businessId, userId, action: "product.import", entity: "product", details: { rows: good.length, newCategories: [...newNames.values()] } },
@@ -222,5 +233,72 @@ export async function importCustomers(businessId: bigint, userId: bigint, input:
     });
   }, { timeout: 60_000 });
   result.created = good.length;
+  return result;
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// Prices of existing products
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Changes the selling and/or cost price of products that already exist, matched by SKU (or by exact name when the row has
+ * no SKU). Nothing else about a product is touched. A dry run only reports old and new prices; a real run is all-or-nothing
+ * and leaves one audit entry per product with the old and new prices.
+ */
+export async function importPrices(businessId: bigint, userId: bigint, input: unknown, dryRun: boolean): Promise<ImportResult> {
+  const raw = rowsOf(input);
+  const products = await prisma.product.findMany({
+    where: { businessId, isActive: true },
+    select: { id: true, name: true, sku: true, costPrice: true, sellingPrice: true },
+  });
+  const bySku = new Map(products.filter((p) => p.sku).map((p) => [p.sku!.toLowerCase(), p]));
+  const byName = new Map(products.map((p) => [p.name.toLowerCase(), p]));
+  const fmt = (v: unknown) => centsToString(parseMoney(String(v), "Price"));
+
+  const errors: RowError[] = [];
+  const seen = new Set<bigint>();
+  const changes: (PriceChange & { id: bigint })[] = [];
+  let unchanged = 0;
+
+  raw.forEach((row, i) => {
+    const c = new Collector(i + 1);
+    const sku = cell(row, "sku");
+    const name = cell(row, "name");
+    const product = sku ? bySku.get(sku.toLowerCase()) : name ? byName.get(name.toLowerCase()) : undefined;
+    if (!sku && !name) c.fail("SKU or name", "is required to find the product");
+    else if (!product) c.fail(sku ? "SKU" : "Name", `"${sku ?? name}" does not match any active product`);
+    const selling = money(c, row, "sellingPrice", "Selling price", false);
+    const cost = money(c, row, "costPrice", "Cost price", false);
+    if (selling === null && cost === null && !c.count) c.fail("Selling price", "or cost price is required");
+    if (product && seen.has(product.id)) c.fail("Product", `"${product.name}" appears more than once in this file`);
+    if (c.count || !product) { errors.push(...c.errors); return; }
+    seen.add(product.id);
+    const oldSelling = fmt(product.sellingPrice), oldCost = fmt(product.costPrice);
+    const newSelling = selling ?? oldSelling, newCost = cost ?? oldCost;
+    if (newSelling === oldSelling && newCost === oldCost) { unchanged++; return; }
+    changes.push({
+      id: product.id, row: i + 1, name: product.name, sku: product.sku, oldSelling, newSelling, oldCost, newCost,
+      belowCost: parseMoney(newSelling, "Price") < parseMoney(newCost, "Price"),
+    });
+  });
+
+  const result: ImportResult = { dryRun, total: raw.length, valid: changes.length + unchanged, created: 0, errors, unchanged, changes: changes.map(({ id: _id, ...c }) => c) };
+  if (errors.length || dryRun || changes.length === 0) return result;
+
+  await prisma.$transaction(async (tx) => {
+    // One statement for the whole file (not one per product), so it stays fast over a slow connection to a hosted database.
+    await tx.$executeRaw`
+      UPDATE products AS p SET selling_price = t.selling, cost_price = t.cost, updated_at = now()
+      FROM unnest(${changes.map((c) => c.id)}::bigint[], ${changes.map((c) => c.newSelling)}::numeric[], ${changes.map((c) => c.newCost)}::numeric[]) AS t(id, selling, cost)
+      WHERE p.id = t.id AND p.business_id = ${businessId}::bigint`;
+    await tx.auditLog.createMany({
+      data: changes.map((ch) => ({
+        businessId, userId, action: "product.price_update", entity: "product", entityId: ch.id,
+        details: { name: ch.name, sku: ch.sku, selling: { from: ch.oldSelling, to: ch.newSelling }, cost: { from: ch.oldCost, to: ch.newCost } },
+      })),
+    });
+  }, { timeout: 60_000 });
+  result.created = changes.length;
   return result;
 }
