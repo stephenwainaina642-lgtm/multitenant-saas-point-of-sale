@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { mpesaCodeError, normalizeMpesaCode } from "./mpesa";
 import { ApiError, apiRequest } from "./api/client";
 import { can } from "./permissions";
@@ -6,7 +6,7 @@ import { notify } from "./toast";
 import { enqueueSale, setSyncedHandler } from "./salesOutbox";
 import { readOfflineCache, saveOfflineCache } from "./offlineCache";
 import ReceiptModal, { type ReceiptData } from "./ReceiptModal";
-import { Plus, Printer, ReceiptText, Search } from "lucide-react";
+import { Banknote, CreditCard, Globe, Landmark, Minus, Plus, Printer, ReceiptText, RefreshCw, Search, ShoppingBag, Smartphone, Trash2 } from "lucide-react";
 import { checkName, checkPhone, cleanName, cleanPhone, PHONE_PROPS } from "./validation";
 import { money, plainAmount } from "./money";
 import { centsToNumber, computeVat, type VatSettings } from "./vatMath";
@@ -14,6 +14,7 @@ import PesapalCheckoutPanel, { type PesapalRequest } from "./integrations/Pesapa
 import MpesaStkPanel, { type StkMode, type StkRequest } from "./integrations/MpesaStkPanel";
 import "./integrations/integrations.css";
 import { newId } from "./newId";
+import "./pos-premium.css";
 
 type Product = {
   id: string;
@@ -65,6 +66,10 @@ export default function PointOfSaleWorkspace() {
   const [pesapalOn, setPesapalOn] = useState(false);
   const [pspRequest, setPspRequest] = useState<PesapalRequest | null>(null);
   const [notes, setNotes] = useState("");
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [customerOpen, setCustomerOpen] = useState(false);
+  const payRef = useRef<HTMLFormElement | null>(null);
+  const [payVisible, setPayVisible] = useState(false);
   const [channel, setChannel] = useState("walk_in");
   const [loading, setLoading] = useState(true);
   const saving = false; // saving happens in the background now (salesOutbox); the till never waits
@@ -542,7 +547,8 @@ export default function PointOfSaleWorkspace() {
   }
 
   const cartCount = cart.reduce((n, item) => n + item.quantity, 0);
-  const MAX_RESULTS = 30;
+  const [shown, setShown] = useState(12); // a short first page keeps the screen calm; "Show more" adds the rest
+  const MAX_RESULTS = productSearch.trim() || categoryFilter ? 30 : shown;
   const matches = useMemo(() => {
     const words = productSearch.toLowerCase().trim().split(/\s+/).filter(Boolean);
     return products
@@ -555,7 +561,8 @@ export default function PointOfSaleWorkspace() {
 
   function addFromSearch(productId: string) {
     addProduct(productId);
-    searchRef.current?.focus();
+    // Keep the search box ready on a PC with a scanner, but do not pop the keyboard up on a phone.
+    if (!window.matchMedia?.("(pointer: coarse)").matches) searchRef.current?.focus();
   }
 
   const posCategories = useMemo(() => {
@@ -566,264 +573,254 @@ export default function PointOfSaleWorkspace() {
     return [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1]));
   }, [products]);
 
+  // The floating Pay bar is only useful while the payment section is out of sight.
+  useEffect(() => {
+    const el = payRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const watcher = new IntersectionObserver(([entry]) => setPayVisible(entry?.isIntersecting ?? false), { threshold: 0.35 });
+    watcher.observe(el);
+    return () => watcher.disconnect();
+  }, [cart.length > 0]);
+
+  const owes = Number(amountPaid) < total && cart.length > 0;
+  const inCart = (id: string) => cart.find((c) => c.product.id === id)?.quantity ?? 0;
+  const methods: { id: string; label: string; icon: ReactNode }[] = [
+    { id: "cash", label: "Cash", icon: <Banknote size={20} /> },
+    { id: "mpesa", label: "M-Pesa", icon: <Smartphone size={20} /> },
+    ...(pesapalOn && online ? [{ id: "pesapal", label: "Card / M-Pesa online", icon: <Globe size={20} /> }] : []),
+    { id: "card", label: "Card", icon: <CreditCard size={20} /> },
+    { id: "bank_transfer", label: "Bank", icon: <Landmark size={20} /> },
+  ];
+
   return (
-    <section className="pos-workspace">
-      <div className="pos-workspace-heading">
-        <div>
-          <p className="inventory-muted">
-            Create a sale using products and prices from your selected business.
-          </p>
-        </div>
-        <button type="button" className="pos-secondary-button" onClick={() => void loadProducts()} disabled={loading || saving}>
-          Refresh products
+    <section className="pos-workspace pos-premium">
+      <div className="pos-topline">
+        <h2>New sale</h2>
+        <button type="button" className="pos-icon-button" onClick={() => void loadProducts()} disabled={loading || saving} aria-label="Refresh products" title="Refresh products">
+          <RefreshCw size={18} />
         </button>
       </div>
 
-      <div className="pos-totals-bar" aria-live="polite">
-        <div><span>Items</span><strong>{cartCount}</strong></div>
-        <div className="pos-totals-bar-total"><span>Total</span><strong>{money(total)}</strong></div>
-        {lastReceipt && (
-          <div className="pos-last-sale">
-            <span><ReceiptText size={15} /> Last sale {lastReceipt.receiptNumber ?? "(saving…)"}</span>
-            <button type="button" className="pos-secondary-button" onClick={() => setShowReceipt(true)}>View receipt</button>
-            <button type="button" className="pos-primary-button" onClick={() => { setShowReceipt(true); setTimeout(() => window.print(), 250); }}><Printer size={14} style={{ verticalAlign: -2, marginRight: 5 }} />Print receipt</button>
+      {lastReceipt && (
+        <div className="pos-last-sale">
+          <span><ReceiptText size={16} /> Last sale {lastReceipt.receiptNumber ?? "(saving…)"}</span>
+          <div>
+            <button type="button" className="pos-secondary-button" onClick={() => setShowReceipt(true)}>Receipt</button>
+            <button type="button" className="pos-secondary-button" onClick={() => { setShowReceipt(true); setTimeout(() => window.print(), 250); }}><Printer size={14} /> Print</button>
           </div>
-        )}
-      </div>
+        </div>
+      )}
       {showReceipt && lastReceipt && <ReceiptModal receipt={lastReceipt} onClose={() => setShowReceipt(false)} />}
 
       <div className="pos-checkout-grid">
-        <section className="pos-checkout-panel">
-          <h3>Add products</h3>
+        <section className="pos-checkout-panel pos-shelf">
           {loading ? (
             <p className="inventory-muted">Loading products...</p>
           ) : products.length === 0 ? (
             <p className="inventory-muted">No active products found. Add a product in Products first.</p>
           ) : (
-            <div className="pos-add-product">
-              {posCategories.length > 0 && (
-                <label className="inventory-field">
-                  Category
-                  <select
-                    value={categoryFilter}
-                    onChange={(event) => {
-                      const next = event.target.value;
-                      setCategoryFilter(next);
-                      const first = products.find((product) => next === "" || product.categoryId === next);
-                      setSelectedProductId(first?.id ?? "");
-                    }}
-                  >
-                    <option value="">All categories</option>
-                    {posCategories.map(([id, label]) => (
-                      <option key={id} value={id}>{label}</option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              <div className="pos-search-field">
-                <label htmlFor="pos-product-search">Find a product</label>
-                <div className="pos-search-box">
-                  <Search size={17} aria-hidden="true" />
-                  <input
-                    id="pos-product-search"
-                    ref={searchRef}
-                    type="search"
-                    autoFocus
-                    autoComplete="off"
-                    placeholder="Type a product name, or scan a barcode and press Enter"
-                    value={productSearch}
-                    onChange={(event) => setProductSearch(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key !== "Enter") return;
-                      event.preventDefault();
-                      const code = productSearch.trim().toLowerCase();
-                      const exact = products.find((p) => (p.barcode ?? "").toLowerCase() === code || (p.sku ?? "").toLowerCase() === code);
-                      if (exact) { scanCode(productSearch); return; }
-                      if (matches[0]) addFromSearch(matches[0].id);
-                      else setError(`No product matches "${productSearch.trim()}".`);
-                    }}
-                  />
-                </div>
-                <ul className="pos-results" role="listbox" aria-label="Matching products">
-                  {matches.slice(0, MAX_RESULTS).map((product) => {
-                    const stock = Number(product.stockQuantity);
-                    return (
-                      <li key={product.id}>
-                        <button type="button" className="pos-result" disabled={saving || stock <= 0} onClick={() => addFromSearch(product.id)}>
-                          <span className="pos-result-name">{product.name}</span>
-                          <span className="pos-result-meta">{product.sku ? `${product.sku} · ` : ""}{stock <= 0 ? "Out of stock" : `${stock} ${product.unitOfMeasure} in stock`}</span>
-                          <strong className="pos-result-price">{money(Number(product.sellingPrice))}</strong>
-                          <Plus size={16} aria-hidden="true" />
-                        </button>
-                      </li>
-                    );
-                  })}
-                  {matches.length === 0 && <li className="inventory-muted pos-no-results">No product matches "{productSearch.trim()}".</li>}
-                  {matches.length > MAX_RESULTS && <li className="inventory-muted pos-no-results">Showing {MAX_RESULTS} of {matches.length}. Keep typing to narrow it down.</li>}
-                </ul>
+            <>
+              <div className="pos-search-box">
+                <Search size={18} aria-hidden="true" />
+                <input
+                  id="pos-product-search"
+                  ref={searchRef}
+                  type="search"
+                  autoComplete="off"
+                  placeholder="Search or scan a product"
+                  aria-label="Find a product"
+                  value={productSearch}
+                  onChange={(event) => setProductSearch(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key !== "Enter") return;
+                    event.preventDefault();
+                    const code = productSearch.trim().toLowerCase();
+                    const exact = products.find((p) => (p.barcode ?? "").toLowerCase() === code || (p.sku ?? "").toLowerCase() === code);
+                    if (exact) { scanCode(productSearch); return; }
+                    if (matches[0]) addFromSearch(matches[0].id);
+                    else setError(`No product matches "${productSearch.trim()}".`);
+                  }}
+                />
               </div>
-            </div>
-          )}
 
-          <h3 className="pos-cart-heading">Cart ({cart.length} {cart.length === 1 ? "product" : "products"})</h3>
-          {cart.length === 0 ? (
-            <p className="inventory-muted">Your cart is empty. Add a product to begin.</p>
-          ) : (
-            <div className="pos-cart-list">
-              {cart.map((item) => (
-                <div className="pos-cart-item" key={item.product.id}>
-                  <div className="pos-cart-item-info">
-                    <strong>{item.product.name}</strong>
-                    <span>{money(Number(item.product.sellingPrice))} per {item.product.unitOfMeasure}</span>
-                    <span>Available: {Number(item.product.stockQuantity)} {item.product.unitOfMeasure}</span>
-                  </div>
-                  <label className="pos-quantity-field">
-                    Qty
-                    <input
-                      type="number"
-                      min="1"
-                      step="1"
-                      max={Number(item.product.stockQuantity)}
-                      value={item.quantity}
-                      onChange={(event) => changeQuantity(item.product.id, event.target.value)}
-                    />
-                  </label>
-                  <strong>{money(Number(item.product.sellingPrice) * item.quantity)}</strong>
-                  <button type="button" className="pos-remove-button" onClick={() => removeProduct(item.product.id)} aria-label={`Remove ${item.product.name}`} disabled={saving}>
-                    Remove
-                  </button>
+              {posCategories.length > 0 && (
+                <div className="pos-chips" role="tablist" aria-label="Categories">
+                  <button type="button" role="tab" aria-selected={categoryFilter === ""} className={categoryFilter === "" ? "pos-chip active" : "pos-chip"} onClick={() => { setCategoryFilter(""); }}>All</button>
+                  {posCategories.map(([id, label]) => (
+                    <button key={id} type="button" role="tab" aria-selected={categoryFilter === id} className={categoryFilter === id ? "pos-chip active" : "pos-chip"} onClick={() => setCategoryFilter(id)}>{label}</button>
+                  ))}
                 </div>
-              ))}
-            </div>
+              )}
+
+              <ul className="pos-tiles" aria-label="Matching products">
+                {matches.slice(0, MAX_RESULTS).map((product) => {
+                  const stock = Number(product.stockQuantity);
+                  const qty = inCart(product.id);
+                  return (
+                    <li key={product.id}>
+                      <button type="button" className={qty > 0 ? "pos-tile in-cart" : "pos-tile"} disabled={saving || stock <= 0} onClick={() => addFromSearch(product.id)}>
+                        {qty > 0 && <span className="pos-tile-badge">{qty}</span>}
+                        <span className="pos-tile-name">{product.name}</span>
+                        <span className="pos-tile-stock">{stock <= 0 ? "Sold out" : stock <= 2 ? `Only ${stock} left` : `${stock} in stock`}</span>
+                        <strong className="pos-tile-price">{money(Number(product.sellingPrice))}</strong>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+              {matches.length === 0 && <p className="inventory-muted pos-no-results">No product matches "{productSearch.trim()}".</p>}
+              {matches.length > MAX_RESULTS && (
+                productSearch.trim() || categoryFilter
+                  ? <p className="inventory-muted pos-no-results">Showing {MAX_RESULTS} of {matches.length}. Type more to narrow it down.</p>
+                  : <button type="button" className="pos-more" onClick={() => setShown((n) => n + 24)}>Show more ({matches.length - MAX_RESULTS} more)</button>
+              )}
+            </>
           )}
         </section>
 
-        <form className="pos-checkout-panel pos-payment-panel" onSubmit={completeSale}>
-          <h3>Payment and totals</h3>
-          <div className="pos-total-row pos-grand-total"><span>Total</span><strong>{money(total)}</strong></div>
-
-          <div className="pos-adjustments">
-            <div className="pos-total-row"><span>Subtotal</span><strong>{money(subtotal)}</strong></div>
-
-            <label className="inventory-field">
-              Discount (KSh)
-              <input type="number" min="0" step="0.01" value={discount} onChange={(event) => setDiscount(event.target.value)} />
-            </label>
-
-            {vatOn ? (
-              <div className="pos-total-row"><span>{vat?.inclusive ? `VAT included (${Number(vat?.rate)}%)` : `VAT (${Number(vat?.rate)}%)`}</span><strong>{money(taxValue)}</strong></div>
+        <aside className="pos-side">
+          <section className="pos-checkout-panel pos-cart">
+            <h3><ShoppingBag size={18} /> Cart {cart.length > 0 && <span className="pos-count">{cartCount}</span>}</h3>
+            {cart.length === 0 ? (
+              <p className="pos-empty">Tap a product to add it.</p>
             ) : (
+              <div className="pos-cart-list">
+                {cart.map((item) => (
+                  <div className="pos-cart-item" key={item.product.id}>
+                    <div className="pos-cart-item-info">
+                      <strong>{item.product.name}</strong>
+                      <span>{money(Number(item.product.sellingPrice))} each</span>
+                    </div>
+                    <div className="pos-stepper">
+                      <button type="button" onClick={() => item.quantity <= 1 ? removeProduct(item.product.id) : changeQuantity(item.product.id, String(item.quantity - 1))} aria-label={`One less ${item.product.name}`} disabled={saving}><Minus size={16} /></button>
+                      <span aria-live="polite">{item.quantity}</span>
+                      <button type="button" onClick={() => changeQuantity(item.product.id, String(item.quantity + 1))} aria-label={`One more ${item.product.name}`} disabled={saving}><Plus size={16} /></button>
+                    </div>
+                    <strong className="pos-line-total">{money(Number(item.product.sellingPrice) * item.quantity)}</strong>
+                    <button type="button" className="pos-remove-button" onClick={() => removeProduct(item.product.id)} aria-label={`Remove ${item.product.name}`} disabled={saving}><Trash2 size={16} /></button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <form ref={payRef} id="pos-payment" className="pos-checkout-panel pos-payment-panel" onSubmit={completeSale}>
+            <div className="pos-grand-total"><span>Total to pay</span><strong>{money(total)}</strong></div>
+            {(Number(discount) > 0 || taxValue > 0) && (
+              <p className="pos-subline">Items {money(subtotal)}{Number(discount) > 0 ? ` · Discount ${money(Number(discount))}` : ""}{taxValue > 0 ? ` · ${vatOn ? "VAT" : "Tax"} ${money(taxValue)}` : ""}</p>
+            )}
+
+            <div className="pos-methods" role="radiogroup" aria-label="How is the customer paying?">
+              {methods.map((m) => (
+                <button key={m.id} type="button" role="radio" aria-checked={paymentMethod === m.id} disabled={stkLocked} className={paymentMethod === m.id ? "pos-method active" : "pos-method"} onClick={() => setPaymentMethod(m.id)}>
+                  {m.icon}<span>{m.label}</span>
+                </button>
+              ))}
+            </div>
+
+            {paymentMethod === "mpesa" && Number(amountPaid) > 0 && mpesaOn && online && (
+              <MpesaStkPanel token={token} businessId={businessId} amount={Number(amountPaid)} mode={stkMode} request={stkRequest} onMode={setStkMode} onRequest={setStkRequest} />
+            )}
+
+            {paymentMethod === "pesapal" && usePsp && Number(amountPaid) > 0 && (
+              <PesapalCheckoutPanel token={token} businessId={businessId} amount={Number(amountPaid)} request={pspRequest} onRequest={setPspRequest} />
+            )}
+
+            {paymentMethod === "mpesa" && Number(amountPaid) > 0 && !useStk && (
               <label className="inventory-field">
-                Tax (KSh)
-                <input type="number" min="0" step="0.01" value={tax} onChange={(event) => setTax(event.target.value)} />
+                M-Pesa code (from the message)
+                <input value={mpesaCode} onChange={(event) => setMpesaCode(event.target.value.toUpperCase())} maxLength={14} placeholder="e.g. QGH7XK2LMN" autoComplete="off" />
               </label>
             )}
-          </div>
 
-          <div className="inventory-field">
-            <span>Customer {Number(amountPaid) < total ? "(required: the balance will be owed)" : "(optional)"}</span>
-            {can("customers.view") ? (
-              <>
-                <input
-                  type="search"
-                  value={customerSearch}
-                  onChange={(event) => setCustomerSearch(event.target.value)}
-                  placeholder="Search customer by name or phone..."
-                  aria-label="Search customers"
-                />
-                <select value={customerId} onChange={(event) => setCustomerId(event.target.value)} aria-label="Customer">
-                  <option value="">Walk-in customer (no account)</option>
-                  {customers
-                    .filter((c) => c.id === customerId || `${c.name} ${c.phone ?? ""}`.toLowerCase().includes(customerSearch.trim().toLowerCase()))
-                    .map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}{c.phone ? ` · ${c.phone}` : ""}{Number(c.balance) > 0 ? ` · owes ${money(Number(c.balance))}` : ""}
-                      </option>
-                    ))}
-                </select>
-                {can("customers.manage") && !addingCustomer && (
-                  <button type="button" className="pos-secondary-button" onClick={() => setAddingCustomer(true)}>+ New customer</button>
-                )}
-                {addingCustomer && (
-                  <div style={{ display: "grid", gap: 6 }}>
-                    <input value={newCustomer.name} onChange={(event) => setNewCustomer({ ...newCustomer, name: cleanName(event.target.value) })} placeholder="Customer name" maxLength={255} />
-                    <input value={newCustomer.phone} onChange={(event) => setNewCustomer({ ...newCustomer, phone: cleanPhone(event.target.value) })} {...PHONE_PROPS} placeholder="Phone, 10 digits (optional)" />
-                    <div style={{ display: "flex", gap: 6 }}>
-                      <button type="button" className="pos-primary-button" disabled={customerBusy} onClick={addCustomer}>{customerBusy ? "Saving..." : "Save customer"}</button>
-                      <button type="button" className="pos-secondary-button" onClick={() => setAddingCustomer(false)}>Cancel</button>
-                    </div>
-                  </div>
-                )}
-              </>
-            ) : (
-              <small className="inventory-muted">You do not have permission to choose customers.</small>
-            )}
-            {customerId && Number(amountPaid) < total && (
-              <small className="inventory-muted">{money(total - Number(amountPaid))} will be recorded as owed by this customer.</small>
-            )}
-          </div>
-
-          <label className="inventory-field">
-            Sale type
-            <select value={channel} onChange={(event) => setChannel(event.target.value)} aria-label="Sale type">
-              <option value="walk_in">Walk-in</option>
-              <option value="online">Online</option>
-              <option value="phone">Phone order</option>
-              <option value="delivery">Delivery</option>
-              <option value="other">Other</option>
-            </select>
-          </label>
-
-          <label className="inventory-field">
-            Amount paid (KSh)
-            <input type="number" min="0" step="0.01" max={Math.max(0, total)} value={amountPaid} disabled={stkLocked} title={stkLocked ? "Locked while an M-PESA request is in progress" : undefined} onChange={(event) => { setAmountPaidManuallyEdited(true); setAmountPaid(event.target.value); }} required />
-          </label>
-
-          <label className="inventory-field">
-            Payment method
-            <select value={paymentMethod} disabled={stkLocked} onChange={(event) => setPaymentMethod(event.target.value)}>
-              <option value="cash">Cash</option>
-              <option value="mpesa">M-Pesa</option>
-              {pesapalOn && online && <option value="pesapal">Pesapal (card / M-PESA / bank)</option>}
-              <option value="card">Card</option>
-              <option value="bank_transfer">Bank transfer</option>
-            </select>
-          </label>
-
-          {paymentMethod === "mpesa" && Number(amountPaid) > 0 && mpesaOn && online && (
-            <MpesaStkPanel token={token} businessId={businessId} amount={Number(amountPaid)} mode={stkMode} request={stkRequest} onMode={setStkMode} onRequest={setStkRequest} />
-          )}
-
-          {paymentMethod === "pesapal" && usePsp && Number(amountPaid) > 0 && (
-            <PesapalCheckoutPanel token={token} businessId={businessId} amount={Number(amountPaid)} request={pspRequest} onRequest={setPspRequest} />
-          )}
-
-          {paymentMethod === "mpesa" && Number(amountPaid) > 0 && !useStk && (
-            <label className="inventory-field">
-              M-Pesa transaction code
-              <input
-                value={mpesaCode}
-                onChange={(event) => setMpesaCode(event.target.value.toUpperCase())}
-                maxLength={14}
-                placeholder="e.g. QGH7XK2LMN"
-                autoComplete="off"
-              />
+            <label className="inventory-field pos-paid">
+              Amount received (KSh)
+              <div className="pos-paid-row">
+                <input type="number" inputMode="decimal" min="0" step="0.01" max={Math.max(0, total)} value={amountPaid} disabled={stkLocked} title={stkLocked ? "Locked while an M-PESA request is in progress" : undefined} onChange={(event) => { setAmountPaidManuallyEdited(true); setAmountPaid(event.target.value); }} required />
+                <button type="button" className="pos-chip" disabled={stkLocked || total <= 0} onClick={() => { setAmountPaidManuallyEdited(true); setAmountPaid(String(total)); }}>Full amount</button>
+              </div>
             </label>
-          )}
 
-          <label className="inventory-field">
-            Notes (optional)
-            <textarea value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={1000} placeholder="Sale notes..." />
-          </label>
+            <details className="pos-fold" open={customerOpen || owes} onToggle={(e) => setCustomerOpen((e.currentTarget as HTMLDetailsElement).open)}>
+              <summary>{customerId ? `Customer: ${customers.find((c) => c.id === customerId)?.name ?? "selected"}` : owes ? "Who owes the balance? (choose a customer)" : "Add a customer"}</summary>
+              <div className="inventory-field">
+                {can("customers.view") ? (
+                  <>
+                    <input type="search" value={customerSearch} onChange={(event) => setCustomerSearch(event.target.value)} placeholder="Search by name or phone" aria-label="Search customers" />
+                    <select value={customerId} onChange={(event) => setCustomerId(event.target.value)} aria-label="Customer">
+                      <option value="">Walk-in customer</option>
+                      {customers
+                        .filter((c) => c.id === customerId || `${c.name} ${c.phone ?? ""}`.toLowerCase().includes(customerSearch.trim().toLowerCase()))
+                        .map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}{c.phone ? ` · ${c.phone}` : ""}{Number(c.balance) > 0 ? ` · owes ${money(Number(c.balance))}` : ""}
+                          </option>
+                        ))}
+                    </select>
+                    {can("customers.manage") && !addingCustomer && (
+                      <button type="button" className="pos-secondary-button" onClick={() => setAddingCustomer(true)}>+ New customer</button>
+                    )}
+                    {addingCustomer && (
+                      <div style={{ display: "grid", gap: 6 }}>
+                        <input value={newCustomer.name} onChange={(event) => setNewCustomer({ ...newCustomer, name: cleanName(event.target.value) })} placeholder="Customer name" maxLength={255} />
+                        <input value={newCustomer.phone} onChange={(event) => setNewCustomer({ ...newCustomer, phone: cleanPhone(event.target.value) })} {...PHONE_PROPS} placeholder="Phone, 10 digits (optional)" />
+                        <div style={{ display: "flex", gap: 6 }}>
+                          <button type="button" className="pos-primary-button" disabled={customerBusy} onClick={addCustomer}>{customerBusy ? "Saving..." : "Save customer"}</button>
+                          <button type="button" className="pos-secondary-button" onClick={() => setAddingCustomer(false)}>Cancel</button>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <small className="inventory-muted">You do not have permission to choose customers.</small>
+                )}
+                {customerId && owes && <small className="pos-owed">{money(total - Number(amountPaid))} will be recorded as owed by this customer.</small>}
+              </div>
+            </details>
 
-          <button className="pos-primary-button pos-complete-button" type="submit" disabled={saving || loading || previewing || cart.length === 0}>
-            Complete sale
-          </button>
-          <p className="inventory-muted pos-payment-note">
-            Completing a sale saves it to the selected business and deducts stock. Only submit when you intend to record a real sale.
-          </p>
-        </form>
+            <details className="pos-fold" open={moreOpen} onToggle={(e) => setMoreOpen((e.currentTarget as HTMLDetailsElement).open)}>
+              <summary>More options (discount, notes)</summary>
+              <label className="inventory-field">
+                Discount (KSh)
+                <input type="number" inputMode="decimal" min="0" step="0.01" value={discount} onChange={(event) => setDiscount(event.target.value)} />
+              </label>
+              {vatOn ? (
+                <div className="pos-total-row"><span>{vat?.inclusive ? `VAT included (${Number(vat?.rate)}%)` : `VAT (${Number(vat?.rate)}%)`}</span><strong>{money(taxValue)}</strong></div>
+              ) : (
+                <label className="inventory-field">
+                  Tax (KSh)
+                  <input type="number" inputMode="decimal" min="0" step="0.01" value={tax} onChange={(event) => setTax(event.target.value)} />
+                </label>
+              )}
+              <label className="inventory-field">
+                Sale type
+                <select value={channel} onChange={(event) => setChannel(event.target.value)} aria-label="Sale type">
+                  <option value="walk_in">In the shop</option>
+                  <option value="online">Online</option>
+                  <option value="phone">Phone order</option>
+                  <option value="delivery">Delivery</option>
+                  <option value="other">Other</option>
+                </select>
+              </label>
+              <label className="inventory-field">
+                Note
+                <textarea value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={1000} placeholder="Anything to remember about this sale" />
+              </label>
+            </details>
+
+            <button className="pos-primary-button pos-complete-button" type="submit" disabled={saving || loading || previewing || cart.length === 0}>
+              {saving ? "Saving…" : cart.length === 0 ? "Add a product to start" : `Complete sale · ${money(total)}`}
+            </button>
+          </form>
+        </aside>
       </div>
+
+      {cart.length > 0 && !payVisible && (
+        <div className="pos-dock" role="region" aria-label="Sale total">
+          <div><span>{cartCount} item{cartCount === 1 ? "" : "s"}</span><strong>{money(total)}</strong></div>
+          <button type="button" onClick={() => payRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}>Pay</button>
+        </div>
+      )}
     </section>
   );
 }
