@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { ApiError, apiRequest } from "./api/client";
 
-type Kind = "products" | "customers";
+type Kind = "products" | "customers" | "prices";
 type RowError = { row: number; field: string; message: string };
-type Result = { dryRun: boolean; total: number; valid: number; created: number; errors: RowError[]; newCategories?: string[] };
+type Change = { row: number; name: string; sku: string | null; oldSelling: string; newSelling: string; oldCost: string; newCost: string; belowCost: boolean };
+type Result = { dryRun: boolean; total: number; valid: number; created: number; errors: RowError[]; newCategories?: string[]; changes?: Change[]; unchanged?: number };
+type ExistingProduct = { name: string; sku?: string | null; sellingPrice: number | string; costPrice?: number | string };
 
 const COLUMNS: Record<Kind, { key: string; label: string; aliases: string[] }[]> = {
   products: [
@@ -18,6 +20,12 @@ const COLUMNS: Record<Kind, { key: string; label: string; aliases: string[] }[]>
     { key: "category", label: "Category", aliases: ["category", "categoryname", "group", "department"] },
     { key: "taxClass", label: "Tax class", aliases: ["taxclass", "vatclass", "vat", "taxcategory"] },
     { key: "description", label: "Description", aliases: ["description", "notes"] },
+  ],
+  prices: [
+    { key: "sku", label: "SKU", aliases: ["sku", "code", "itemcode"] },
+    { key: "name", label: "Name", aliases: ["name", "product", "productname", "item"] },
+    { key: "sellingPrice", label: "Selling price", aliases: ["sellingprice", "price", "newprice", "newsellingprice", "saleprice", "retailprice"] },
+    { key: "costPrice", label: "Cost price", aliases: ["costprice", "cost", "buyingprice", "newcostprice"] },
   ],
   customers: [
     { key: "name", label: "Name", aliases: ["name", "customer", "customername"] },
@@ -59,9 +67,10 @@ export function parseCsv(input: string): string[][] {
   return rows;
 }
 
-type Props = { kind: Kind; onImported: () => void };
+type Props = { kind: Kind; onImported: () => void; existing?: ExistingProduct[] };
 
-export default function ImportPanel({ kind, onImported }: Props) {
+export default function ImportPanel({ kind, onImported, existing }: Props) {
+  const isPrices = kind === "prices";
   const columns = COLUMNS[kind];
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<Record<string, string>[] | null>(null);
@@ -101,7 +110,10 @@ export default function ImportPanel({ kind, onImported }: Props) {
       const i = header.findIndex((h) => c.aliases.includes(h));
       if (i >= 0) index.set(c.key, i);
     }
-    if (!index.has("name")) { setMessage('No "Name" column found. Check the first row of your file.'); return; }
+    if (isPrices) {
+      if (!index.has("sku") && !index.has("name")) { setMessage('Add a "SKU" or "Name" column so each price can be matched to a product.'); return; }
+      if (!index.has("sellingPrice") && !index.has("costPrice")) { setMessage('No "Selling price" column found. Check the first row of your file.'); return; }
+    } else if (!index.has("name")) { setMessage('No "Name" column found. Check the first row of your file.'); return; }
     if (kind === "products" && !index.has("sellingPrice")) { setMessage('No "Selling price" column found. Check the first row of your file.'); return; }
     const known = new Set(Array.from(index.values()));
     setUnknownColumns(grid[0]!.filter((_, i) => !known.has(i) && grid[0]![i]!.trim() !== ""));
@@ -122,18 +134,21 @@ export default function ImportPanel({ kind, onImported }: Props) {
     const r = await call(rows, false);
     setBusy(false);
     if (r && r.created > 0) {
-      setMessage(`${r.created} ${kind} imported.`);
+      setMessage(isPrices ? `${r.created} price${r.created === 1 ? "" : "s"} updated.` : `${r.created} ${kind} imported.`);
       setRows(null); setResult(null); setFileName("");
       onImported();
     } else if (r) setResult(r);
   }
 
   function template() {
-    const csv = columns.map((c) => c.label).join(",") + "\r\n";
+    const cell = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    // For prices the sheet starts with the shop's real products and their current prices, ready to edit.
+    const body = isPrices ? (existing ?? []).map((p) => [p.sku ?? "", p.name, p.sellingPrice, p.costPrice ?? ""].map(cell).join(",") + "\r\n").join("") : "";
+    const csv = columns.map((c) => c.label).join(",") + "\r\n" + body;
     const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8;" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `${kind}-import-template.csv`;
+    a.download = isPrices ? "current-prices.csv" : `${kind}-import-template.csv`;
     a.click();
     URL.revokeObjectURL(a.href);
   }
@@ -144,19 +159,19 @@ export default function ImportPanel({ kind, onImported }: Props) {
     <article className="panel" style={{ padding: 20 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
         <div>
-          <h2 style={{ marginBottom: 4 }}>Import {kind} from a spreadsheet</h2>
-          <p style={{ margin: 0, color: "#59665d" }}>Save your sheet as CSV. Nothing is added unless every row is valid.</p>
+          <h2 style={{ marginBottom: 4 }}>{isPrices ? "Update prices from a spreadsheet" : `Import ${kind} from a spreadsheet`}</h2>
+          <p style={{ margin: 0, color: "#59665d" }}>{isPrices ? "Download your current prices, change them in the sheet, then upload it. You see every old and new price before anything is saved." : "Save your sheet as CSV. Nothing is added unless every row is valid."}</p>
         </div>
-        <button type="button" className="button-secondary" onClick={() => { setOpen(!open); reset(); }}>{open ? "Close" : "Import CSV"}</button>
+        <button type="button" className="button-secondary" onClick={() => { setOpen(!open); reset(); }}>{open ? "Close" : isPrices ? "Update prices (CSV)" : "Import CSV"}</button>
       </div>
 
       {open && (
         <div style={{ display: "grid", gap: 14, marginTop: 16 }}>
           <p style={{ margin: 0 }}>
             Columns: {columns.map((c) => c.label).join(", ")}.{" "}
-            {kind === "products" ? "Name and Selling price are required. " : "Only Name is required. "}
+            {isPrices ? "Each row needs the SKU (or exact name) and at least one price. Only prices change. " : kind === "products" ? "Name and Selling price are required. " : "Only Name is required. "}
             Up to 500 rows per file.{" "}
-            <button type="button" className="button-secondary" onClick={template}>Download template</button>
+            <button type="button" className="button-secondary" onClick={template}>{isPrices ? "Download current prices" : "Download template"}</button>
           </p>
           <input type="file" accept=".csv,text/csv" onChange={(e) => void choose(e.target.files?.[0])} aria-label="Choose CSV file" />
           {unknownColumns.length > 0 && <p style={{ margin: 0, color: "#8a6d00" }}>Ignored columns: {unknownColumns.join(", ")}</p>}
@@ -180,13 +195,31 @@ export default function ImportPanel({ kind, onImported }: Props) {
             </div>
           )}
 
-          {ok && (
+          {ok && isPrices && result!.changes && result!.changes.length > 0 && (
+            <div style={{ maxHeight: 320, overflow: "auto" }}>
+              <table style={{ width: "100%" }}>
+                <thead><tr><th>Product</th><th>SKU</th><th>Selling price</th><th>Cost price</th></tr></thead>
+                <tbody>
+                  {result!.changes.map((c) => (
+                    <tr key={c.row}>
+                      <td>{c.name}</td><td>{c.sku ?? ""}</td>
+                      <td>{c.oldSelling === c.newSelling ? c.newSelling : <>{c.oldSelling} → <strong>{c.newSelling}</strong></>}{c.belowCost && <span style={{ color: "#b42318" }}> (below cost)</span>}</td>
+                      <td>{c.oldCost === c.newCost ? c.newCost : <>{c.oldCost} → <strong>{c.newCost}</strong></>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {ok && isPrices && (result!.unchanged ?? 0) > 0 && <p style={{ margin: 0, color: "#59665d" }}>{result!.unchanged} row{result!.unchanged === 1 ? "" : "s"} already at these prices and will be skipped.</p>}
+          {ok && isPrices && result!.changes?.length === 0 && <p style={{ margin: 0 }}>Every price in {fileName} already matches. Nothing to update.</p>}
+          {ok && (!isPrices || (result!.changes?.length ?? 0) > 0) && (
             <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-              <span>{result!.valid} {kind} ready to import from {fileName}.</span>
+              <span>{isPrices ? `${result!.changes?.length ?? 0} price change${result!.changes?.length === 1 ? "" : "s"} ready from ${fileName}.` : `${result!.valid} ${kind} ready to import from ${fileName}.`}</span>
               {result!.newCategories && result!.newCategories.length > 0 && (
                 <span>New categories will be created: {result!.newCategories.join(", ")}.</span>
               )}
-              <button type="button" className="button-primary" disabled={busy} onClick={() => void confirm()}>Import {result!.valid} {kind}</button>
+              <button type="button" className="button-primary" disabled={busy} onClick={() => void confirm()}>{isPrices ? `Update ${result!.changes?.length ?? 0} price${result!.changes?.length === 1 ? "" : "s"}` : `Import ${result!.valid} ${kind}`}</button>
             </div>
           )}
         </div>

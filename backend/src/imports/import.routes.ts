@@ -5,7 +5,7 @@ import { requireBusinessAccess } from "../auth/business.middleware.js";
 import type { BusinessRequest } from "../auth/business.middleware.js";
 import { requirePermission } from "../auth/permissions.js";
 import { AppError } from "../lib/errors.js";
-import { importCustomers, importProducts } from "./import.service.js";
+import { importCustomers, importPrices, importProducts } from "./import.service.js";
 
 const router = Router();
 
@@ -30,6 +30,7 @@ const run =
   };
 
 router.post("/products", authenticate, requireBusinessAccess, requirePermission("products.manage"), run(importProducts));
+router.post("/prices", authenticate, requireBusinessAccess, requirePermission("products.manage"), run(importPrices));
 router.post("/customers", authenticate, requireBusinessAccess, requirePermission("customers.manage"), run(importCustomers));
 
 export default router;
