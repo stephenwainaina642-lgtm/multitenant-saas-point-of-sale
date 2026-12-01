@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiRequest } from "./api/client";
 import { useNotify } from "./useNotify";
 import OfflineShortfallsPanel from "./OfflineShortfallsPanel";
+import Letterhead from "./Letterhead";
+import { money } from "./money";
 
 type Product = {
   id: string;
@@ -11,6 +13,7 @@ type Product = {
   stockQuantity: number | string;
   minimumStock: number | string;
   unitOfMeasure: string;
+  sellingPrice?: number | string;
 };
 
 type Movement = {
@@ -44,6 +47,26 @@ export default function InventoryWorkspace() {
   const [quantity, setQuantity] = useState("");
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
+
+  // Everything that can still be sold: more than zero in stock. Sold-out items are left out.
+  const available = useMemo(
+    () => products.filter((p) => numberValue(p.stockQuantity) > 0).sort((a, b) => a.name.localeCompare(b.name)),
+    [products]
+  );
+  const printedAt = new Date().toLocaleString("en-KE", { dateStyle: "medium", timeStyle: "short" });
+
+  function downloadAvailableCsv() {
+    const cell = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const rows = [["Product", "SKU", "In stock", "Unit", "Selling price (KSh)"],
+      ...available.map((p) => [p.name, p.sku ?? "", numberValue(p.stockQuantity), p.unitOfMeasure, p.sellingPrice === undefined ? "" : numberValue(p.sellingPrice)])];
+    const csv = rows.map((r) => r.map(cell).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8;" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `nexaPOS-available-stock-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link); link.click(); link.remove();
+    URL.revokeObjectURL(url);
+  }
 
   const token = sessionStorage.getItem("pos_token") ?? "";
   const businessId = sessionStorage.getItem("pos_business_id") ?? "";
@@ -284,6 +307,10 @@ export default function InventoryWorkspace() {
       <section className="inventory-panel">
         <h2>Current stock</h2>
         <p className="inventory-muted">Live quantities from your selected business.</p>
+        <div className="no-print" style={{ display: "flex", gap: 10, flexWrap: "wrap", margin: "4px 0 12px" }}>
+          <button type="button" className="button-secondary" disabled={loading || available.length === 0} onClick={() => window.print()}>Print available stock ({available.length})</button>
+          <button type="button" className="button-secondary" disabled={loading || available.length === 0} onClick={downloadAvailableCsv}>Download available stock (CSV)</button>
+        </div>
         <input className="inventory-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search product or SKU..." />
         <div className="inventory-table-wrap">
           <table className="inventory-table">
@@ -312,6 +339,27 @@ export default function InventoryWorkspace() {
           </table>
         </div>
       </section>
+
+      <div className="sale-receipt-print-area stock-print-area">
+        <header className="sale-receipt-header">
+          <Letterhead />
+          <h1>AVAILABLE STOCK</h1>
+          <p>{printedAt} · {available.length} item{available.length === 1 ? "" : "s"} in stock</p>
+        </header>
+        <table className="receipt-items-table" style={{ minWidth: 0, width: "100%" }}>
+          <thead><tr><th style={{ textAlign: "left" }}>Product</th><th>SKU</th><th>In stock</th><th>Price</th></tr></thead>
+          <tbody>
+            {available.map((p) => (
+              <tr key={p.id}>
+                <td style={{ textAlign: "left" }}><strong>{p.name}</strong></td>
+                <td>{p.sku || "—"}</td>
+                <td>{quantityText(p.stockQuantity)} {p.unitOfMeasure}</td>
+                <td>{p.sellingPrice === undefined ? "—" : money(p.sellingPrice)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
 
       <section className="inventory-panel">
         <h2>Movement history</h2>
