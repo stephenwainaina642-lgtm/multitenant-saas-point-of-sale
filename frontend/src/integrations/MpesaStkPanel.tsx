@@ -2,6 +2,7 @@ import { CheckCircle2, Loader2, Smartphone, XCircle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { apiRequest } from "../api/client";
 import { money } from "../money";
+import { newId } from "../newId";
 
 export type StkRequest = {
   id: string;
@@ -36,7 +37,7 @@ export default function MpesaStkPanel({ token, businessId, amount, mode, request
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   // One key per attempt: a double tap (or a retry after a dropped connection) can never ask the customer twice.
-  const attemptKey = useRef<string>(crypto.randomUUID());
+  const attemptKey = useRef<string>(newId());
   const requestRef = useRef(request);
   requestRef.current = request;
 
@@ -70,7 +71,7 @@ export default function MpesaStkPanel({ token, businessId, amount, mode, request
     }
   }
 
-  const reset = () => { onRequest(null); attemptKey.current = crypto.randomUUID(); setProblem(""); };
+  const reset = () => { onRequest(null); attemptKey.current = newId(); setProblem(""); };
   const st = request?.status;
 
   return (
