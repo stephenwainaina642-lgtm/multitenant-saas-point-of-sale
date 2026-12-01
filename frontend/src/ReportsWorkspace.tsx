@@ -330,6 +330,43 @@ export default function ReportsWorkspace() {
     setEndDate(localDate(end));
   }
 
+  const [textOpen, setTextOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  // Short plain-text summary of the chosen period, for pasting into WhatsApp (headings use WhatsApp's *bold*).
+  const summaryText = (() => {
+    if (!analytics) return "";
+    const a = analytics;
+    const businessName = sessionStorage.getItem("pos_business_name") || "Sales summary";
+    const when = startDate === endDate ? dateLabel(startDate) : `${dateLabel(startDate)} to ${dateLabel(endDate)}`;
+    const lines = [`*${businessName} - sales summary*`, when, ""];
+    lines.push(`Sales: ${money(a.summary.totalSales)} (${a.summary.salesCount} sale${a.summary.salesCount === 1 ? "" : "s"})`);
+    if (a.paymentMethods.length) {
+      lines.push("", "*Money received*");
+      for (const m of a.paymentMethods) lines.push(`- ${m.method.charAt(0).toUpperCase()}${m.method.slice(1)}: ${money(m.amount)}`);
+    }
+    if (a.summary.totalExpenses > 0) lines.push("", `Expenses: ${money(a.summary.totalExpenses)}`);
+    if (a.summary.outstandingSales > 0) lines.push(`Unpaid by customers: ${money(a.summary.outstandingSales)}`);
+    const top = a.bestSellingProducts.slice(0, 5);
+    if (top.length) {
+      lines.push("", "*Top sellers*");
+      for (const p of top) lines.push(`- ${p.productName}: ${p.quantitySold.toLocaleString("en-KE", { maximumFractionDigits: 3 })} sold`);
+    }
+    return lines.join("\n");
+  })();
+
+  async function copySummary() {
+    const box = document.getElementById("summary-text-box") as HTMLTextAreaElement | null;
+    try {
+      await navigator.clipboard.writeText(box ? box.value : summaryText);
+    } catch {
+      // Plain-http tills have no clipboard access; select the text and use the older copy command.
+      if (box) { box.focus(); box.select(); document.execCommand("copy"); }
+    }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 2500);
+  }
+
   function exportCsv() {
     const reportSummary = summary;
 
@@ -541,7 +578,17 @@ export default function ReportsWorkspace() {
           >
             Print / Save PDF
           </button>
+          <button type="button" className="button-secondary no-print" onClick={() => setTextOpen((v) => !v)} disabled={loading || !analytics}>
+            {textOpen ? "Hide text summary" : "Text summary for WhatsApp"}
+          </button>
         </div>
+        {textOpen && analytics && (
+          <div className="no-print" style={{ display: "grid", gap: 8, margin: "12px 0" }}>
+            <p style={{ margin: 0, color: "#59665d" }}>Summary of the dates chosen above. Pick Today for an end-of-day message. You can edit it before copying.</p>
+            <textarea id="summary-text-box" key={summaryText} defaultValue={summaryText} rows={12} style={{ width: "100%", fontFamily: "inherit", padding: 10, borderRadius: 8, border: "1px solid #cfd8d2" }} />
+            <div><button type="button" className="button-secondary" onClick={copySummary}>{copied ? "Copied" : "Copy text"}</button></div>
+          </div>
+        )}
 
 
         {startDate > endDate && (
