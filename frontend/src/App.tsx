@@ -25,6 +25,7 @@ import OfflineSigninPanel from "./OfflineSigninPanel";
 import { SubscriptionBanner, SubscriptionPanel } from "./SubscriptionNotice";
 import { SupportPanel } from "./SupportPanel";
 import { LocalLicenceBanner, LocalLicencePanel } from "./LocalLicence";
+import { LocalRecoveryPanel } from "./LocalRecovery";
 import { forgetOfflineUser, removeEntry, syncOfflineSignin } from "./offlineSigninStore";
 import EmployeesWorkspace from "./EmployeesWorkspace";
 import { ApiError, apiRequest } from "./api/client";
@@ -395,6 +396,7 @@ function App() {
               <div className="settings-workspace"><IntegrationsWorkspace /></div>
               <SubscriptionPanel />
               <LocalLicencePanel />
+              <LocalRecoveryPanel />
               <SupportPanel />
               <ChangePasswordPanel />
               <OfflineSigninPanel />

@@ -1,6 +1,7 @@
 import PasswordInput from "./PasswordInput";
 import { useEffect, useState } from "react";
 import { apiRequest } from "./api/client";
+import { RecoveryResetScreen, recoveryConfigured } from "./LocalRecovery";
 
 const Brand = () => (
   <div className="auth-brand"><span className="auth-brand-mark">P</span><span>POS<span className="auth-brand-light"> Suite</span></span></div>
@@ -13,12 +14,16 @@ export function ForgotPasswordScreen({ initialEmail, onBack }: { initialEmail: s
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [sent, setSent] = useState(false);
+  const [recovery, setRecovery] = useState(false);
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
 
   useEffect(() => {
     apiRequest<{ passwordResetEmail: boolean }>("/auth/capabilities")
       .then((r) => setCanEmail(Boolean(r.data?.passwordResetEmail)))
       .catch(() => setCanEmail(false));
   }, []);
+
+  useEffect(() => { void recoveryConfigured().then(setRecovery); }, []);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -35,6 +40,8 @@ export function ForgotPasswordScreen({ initialEmail, onBack }: { initialEmail: s
     }
   }
 
+  if (recoveryOpen) return <RecoveryResetScreen onBack={onBack} />;
+
   return (
     <main className="auth-page">
       <section className="auth-card">
@@ -44,6 +51,7 @@ export function ForgotPasswordScreen({ initialEmail, onBack }: { initialEmail: s
         {canEmail === false ? (
           <>
             <p className="auth-subtitle">E-mail reset is not set up on this system yet. Ask the business owner or an administrator to reset your password from the Employees screen, then sign in with the temporary password they give you.</p>
+            {recovery && <button className="auth-submit" type="button" onClick={() => setRecoveryOpen(true)}>I am the owner: use my recovery code</button>}
             <button className="auth-submit" type="button" onClick={onBack}>Back to sign in</button>
           </>
         ) : sent ? (

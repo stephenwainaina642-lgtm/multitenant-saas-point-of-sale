@@ -3,6 +3,7 @@ import type { NextFunction, Request, Response } from "express";
 import { registerUser } from "./register.service.js";
 import { loadConfig } from "../lib/config.js";
 import { issueSession } from "../lib/session-cookie.js";
+import { createRecoveryCode, isLocalServer } from "../lib/local-recovery.js";
 
 export async function registerController(
   req: Request,
@@ -32,7 +33,11 @@ export async function registerController(
     return res.status(201).json({
       success: true,
       message: "Registration successful",
-      data: issueSession(req, res, result),
+      data: {
+        ...issueSession(req, res, result),
+        // Offline shop server only: the owner's one-time recovery code, shown once by the sign-up screen.
+        ...(isLocalServer() && { recoveryCode: createRecoveryCode(result.user.id) }),
+      },
     });
   } catch (error) {
     return next(error);

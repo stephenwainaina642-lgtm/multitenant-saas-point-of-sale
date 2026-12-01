@@ -43,6 +43,7 @@ import taxRoutes from "./tax/tax.routes.js";
 import integrationRoutes from "./modules/integrations/integration.routes.js";
 import employeeRoutes from "./employees/employee.routes.js";
 import localLicenceRoutes from "./licence/local-licence.routes.js";
+import localRecoveryRoutes from "./licence/local-recovery.routes.js";
 import { currentLocalStatus, checkInNow, localMayProceed } from "./lib/local-licence.js";
 
 dotenv.config();
@@ -84,6 +85,7 @@ app.use("/api/auth/confirm-password", loginLimiter(config)); // same, for the ch
 app.use("/api/auth/forgot-password", loginLimiter(config)); // stops mail-bombing an address
 app.use("/api/auth/reset-password", loginLimiter(config)); // stops guessing reset tokens
 app.use("/api/local-licence", loginLimiter(config)); // stops guessing at the licence endpoint
+app.use("/api/local-recovery", loginLimiter(config));
 app.use("/api/platform/login", loginLimiter(config)); // password + authenticator code guessing
 // Offline shop server: an unlicensed/expired/withdrawn install turns read-only (viewing and exporting still work).
 if (config.localServer) {
@@ -95,6 +97,7 @@ if (config.localServer) {
     next();
   });
   app.use("/api/local-licence", localLicenceRoutes);
+  app.use("/api/local-recovery", localRecoveryRoutes);
 }
 app.use("/api/platform", platformRoutes);
 app.use("/api/auth", authRoutes);
