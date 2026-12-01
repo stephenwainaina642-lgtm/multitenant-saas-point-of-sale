@@ -44,7 +44,7 @@ import integrationRoutes from "./modules/integrations/integration.routes.js";
 import employeeRoutes from "./employees/employee.routes.js";
 import localLicenceRoutes from "./licence/local-licence.routes.js";
 import localRecoveryRoutes from "./licence/local-recovery.routes.js";
-import { currentLocalStatus, checkInNow, localMayProceed } from "./lib/local-licence.js";
+import { currentLocalStatus, checkInNow, localMayProceed, checkTill } from "./lib/local-licence.js";
 
 dotenv.config();
 
@@ -70,7 +70,7 @@ app.use(
       return callback(null, false);
     },
     credentials: true,
-    allowedHeaders: ["Content-Type", "Authorization", "X-Business-ID", "X-Branch-ID", "Idempotency-Key", "X-Requested-With", "X-Auth-Mode", "X-Session-User"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-Business-ID", "X-Branch-ID", "Idempotency-Key", "X-Requested-With", "X-Auth-Mode", "X-Session-User", "X-Till-Id"],
   })
 );
 app.use(csrfGuard(config.corsOrigins, config.localServer));
@@ -93,6 +93,15 @@ if (config.localServer) {
     const st = currentLocalStatus();
     if (st.restricted && !localMayProceed(req.method, req.originalUrl.split("?")[0] ?? "")) {
       return res.status(402).json({ success: false, code: "LICENCE_RESTRICTED", message: st.message });
+    }
+    // Terminal limit: each till sends its own id; a new one is refused when the licence's terminals are all in use.
+    const till = req.header("x-till-id");
+    const path = req.originalUrl.split("?")[0] ?? "";
+    if (till && /^[A-Za-z0-9-]{8,64}$/.test(till) && !/^\/api\/(health|local-licence|local-recovery)/.test(path)) {
+      const t = checkTill(till);
+      if (!t.ok) {
+        return res.status(403).json({ success: false, code: "TERMINAL_LIMIT", message: `Your licence allows ${t.limit} till${t.limit === 1 ? "" : "s"} at a time and ${t.limit === 1 ? "it is" : "they are"} all in use. A till frees up after 15 minutes without use. Ask nexaPOS to raise the limit to add more.` });
+      }
     }
     next();
   });

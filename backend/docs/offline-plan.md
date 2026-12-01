@@ -51,7 +51,7 @@ Built: `backend/src/lib/local-licence.ts` (rules), `/api/local-licence` (state, 
 Rules: no public key in the installer = licensing off (nothing enforced). With a key: no licence = 14-day trial from first start (LICENCE_TRIAL_DAYS), then read-only. A genuine licence for THIS PC follows docs/licensing.md (offline window, grace days, term end). A withdrawal learned at check-in makes the install read-only until a different valid licence is installed. A clock set back by more than a day makes it read-only. Read-only means viewing, exporting and signing in still work; nothing is deleted.
 Verified on Linux: 17 new tests (rules, check-in with a fake server, and a real running shop server: trial, forged and wrong-PC files refused, valid file accepted, branch limit enforced, withdrawn -> read-only -> new licence lifts it). Full suite 719/719.
 NOT verified: the new Settings > Licence screen was type-checked and built but not looked at in a browser; nothing on Windows.
-Decisions made by me that you should confirm: the 14-day trial for unlicensed installs; terminal and module limits in a licence are NOT enforced yet (only staff and branches).
+Decisions made by me that you should confirm: the 14-day trial for unlicensed installs; terminal limits (tills active in the last 15 minutes, counted in memory) and the licence module list are now enforced; an empty module list means no restriction.
 To switch licensing on: generate the key pair (docs/licensing.md), put the PUBLIC key in `desktop/build/edition-server.json` (`licencePublicKey`) and rebuild the server installer. The public key is not secret.
 
 ## First Windows test (30 Nov 2026): PostgreSQL 18 crashed

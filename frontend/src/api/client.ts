@@ -1,3 +1,4 @@
+import { newId } from "../newId";
 import { forgetOfflineUser } from "../offlineSigninStore";
 
 // Production builds call "/api" on the site's own address (Vercel forwards it to the backend, see vercel.json),
@@ -26,6 +27,19 @@ export class ApiError extends Error {
   }
 }
 
+let memoryTillId = "";
+function tillId(): string {
+  try {
+    const saved = localStorage.getItem("pos_till_id");
+    if (saved) return saved;
+    const id = newId();
+    localStorage.setItem("pos_till_id", id);
+    return id;
+  } catch {
+    return (memoryTillId ||= newId());
+  }
+}
+
 export async function apiRequest<T>(
   path: string,
   options: {
@@ -47,6 +61,8 @@ export async function apiRequest<T>(
   if (options.token && options.token !== SESSION_MARKER) {
     headers.Authorization = `Bearer ${options.token}`;
   }
+  // Names this till (browser or PC) to a shop server, which counts how many tills a licence allows at a time.
+  headers["X-Till-Id"] = tillId();
   // Tells the server this call comes from the app itself (the cookie-based CSRF guard requires it).
   headers["X-Requested-With"] = "nexapos";
 
