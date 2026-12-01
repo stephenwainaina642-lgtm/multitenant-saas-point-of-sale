@@ -3,7 +3,10 @@ name: Build Windows desktop app
 on:
   workflow_dispatch:
   push:
-    tags: ["desktop-v*"]
+    tags: ["desktop-v*", "v*"]
+
+permissions:
+  contents: write # lets the server job publish a GitHub Release when a v* tag is pushed
 
 jobs:
   till:
@@ -60,11 +63,26 @@ jobs:
         shell: bash
         run: |
           npm ci
+          # A tag like v0.2.0 sets the app version, which is how installed shops know a newer one exists.
+          if [[ "$GITHUB_REF" =~ ^refs/tags/v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then npm version "${BASH_REMATCH[1]}" --no-git-tag-version --allow-same-version; fi
           test -f node_modules/@embedded-postgres/windows-x64/native/bin/postgres.exe || { echo "Windows PostgreSQL files missing"; exit 1; }
           npm run dist:server
           test -f dist-server/win-unpacked/resources/backend/node_modules/express/package.json || { echo "backend libraries are missing from the installer"; exit 1; }
+          test -f dist-server/win-unpacked/resources/app/node_modules/electron-updater/package.json || { echo "the updater is missing from the installer"; exit 1; }
           test -f dist-server/win-unpacked/resources/backend/dist/server.js || { echo "backend is missing from the installer"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: nexapos-server-installer
           path: desktop/dist-server/*.exe
+      - name: Publish update (only for v* tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          EXE=$(ls desktop/dist-server/nexaPOS-Server-Setup-*.exe | head -n 1)
+          test -f "$EXE" || { echo "installer not found"; exit 1; }
+          node desktop/build/make-latest-yml.js "$EXE" "$VERSION"
+          grep -q "^version: $VERSION$" desktop/dist-server/latest.yml || { echo "latest.yml has the wrong version"; exit 1; }
+          gh release create "$GITHUB_REF_NAME" "$EXE" desktop/dist-server/latest.yml --title "nexaPOS Server $VERSION" --notes "Shop server $VERSION. Installed shops offer this update from Help > Check for updates." --repo "$GITHUB_REPOSITORY"

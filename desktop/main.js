@@ -93,6 +93,7 @@ function createWindow(appUrl, skipInitialLoad) {
 }
 
 let shopServer = null; // set in the server edition
+let updater = null; // set in the packaged server edition
 
 // Where the shop's data lives: shared by every Windows user of the PC, and kept when the app is updated or removed.
 function dataRoot() { return path.join(process.env.ProgramData || app.getPath("userData"), "nexaPOS", "data"); }
@@ -190,6 +191,11 @@ else {
       if (check.err || !/Rule Name/i.test(check.out)) return dialog.showMessageBox({ type: "warning", message: "The permission was not given, so other tills are still blocked." });
       return dialog.showMessageBox({ message: "Done. Other tills on this network can now open the address.\n\nThis PC's network must be set to Private (Settings > Network & Internet > Properties) for this to work." });
     };
+    // Updates: the shop server only. Checks quietly in the background; installs only when the owner says yes.
+    const checkForUpdates = () => {
+      if (!updater) return dialog.showMessageBox(win, { message: "Updates are only checked in the installed app.", detail: "Version " + app.getVersion() });
+      return updater.check(true);
+    };
     const about = () => dialog.showMessageBox({ message: `nexaPOS ${edition === "server" ? "shop server" : "desktop"} ${app.getVersion()}\nDevice code: ${deviceCode()}` });
     const help = [{ label: "About nexaPOS", click: about }];
     const backupMenu = edition === "server" ? [{ label: "Backups", submenu: [
@@ -200,6 +206,7 @@ else {
       { type: "separator" },
       { label: "A backup is made automatically once a day", enabled: false },
     ] }] : [];
+    if (edition === "server") help.push({ label: "Check for updates...", click: checkForUpdates });
     if (edition === "server") help.unshift({ label: "Allow other tills on this network", click: allowOtherTills }, { label: "Address for other tills", click: showAddresses });
     else help.unshift({ label: "Change server address", click: () => win && win.loadFile(path.join(__dirname, "connect.html")) });
     Menu.setApplicationMenu(Menu.buildFromTemplate([
@@ -221,6 +228,20 @@ else {
       win.loadURL(appUrl.href);
       setTimeout(autoBackupTick, 60_000);
       setInterval(autoBackupTick, 60 * 60 * 1000);
+      if (app.isPackaged) {
+        try {
+          const { autoUpdater } = require("electron-updater");
+          autoUpdater.setFeedURL({ provider: "github", owner: "stephenwainaina642-lgtm", repo: "multitenant-saas-point-of-sale" });
+          updater = require("./server/updater").createUpdater({
+            autoUpdater, dialog, getWindow: () => win, currentVersion: app.getVersion(),
+            backup: async () => { const r = await shopServer.backup(backupFolder()); lastBackupMessage = `Last backup: ${new Date().toLocaleString()}`; return r; },
+            stopServer: async () => { await shopServer.stop(); },
+            markQuitting: () => { quitting = true; },
+            log: (m) => { try { fs.appendFileSync(path.join(dataRoot(), "server.log"), `[update] ${m}\n`); } catch { /* ignore */ } },
+          });
+          updater.start();
+        } catch (e) { /* updates are optional: the shop keeps working without them */ }
+      }
       return;
     }
     let appUrl;
