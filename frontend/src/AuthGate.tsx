@@ -8,6 +8,7 @@ import "./AuthGate.css";
 import { storePermissions } from "./permissions";
 import { storeModules } from "./modules";
 import { ForgotPasswordScreen, ResetPasswordScreen } from "./ForgotPassword";
+import { RecoveryCodeScreen } from "./LocalRecovery";
 import PinSignIn from "./PinSignIn";
 import { serverReachable } from "./offlineSignin";
 import { readEntries, resetLockoutFor } from "./offlineSigninStore";
@@ -30,6 +31,7 @@ type AuthResult = {
   token?: string; // only present for non-browser clients; browsers get an httpOnly cookie
   user: { id: string; name: string; email: string };
   businesses: Business[];
+  recoveryCode?: string; // offline shop server only, at first sign-up
 };
 
 type SelectedBusiness = {
@@ -82,6 +84,7 @@ export default function AuthGate({ onAuthenticated }: Props) {
   const [offer, setOffer] = useState<{ plan: string; description: string | null; billingCycle: string; startMode: string; agreedPrice: number; trialDays: number | null } | null>(null);
   const [resetToken, setResetToken] = useState(takeResetToken);
   const [forgotOpen, setForgotOpen] = useState(false);
+  const [pendingRecovery, setPendingRecovery] = useState<{ code: string; next: () => Promise<void> } | null>(null);
   useEffect(() => {
     if (joinToken) {
       apiRequest<{ email: string; businessName: string | null; offer: typeof offer }>(`/auth/invite/${encodeURIComponent(joinToken)}`)
@@ -158,13 +161,18 @@ export default function AuthGate({ onAuthenticated }: Props) {
         const result = response.data!;
         sessionStorage.setItem("pos_pending_user", result.user.name);
         sessionStorage.setItem("pos_user_id", result.user.id);
-        if (result.businesses.length === 1) {
-          await finishBusinessSelection(SESSION_MARKER, result.businesses[0]);
-        } else {
-          setToken(SESSION_MARKER);
-          setBusinesses(result.businesses);
-          setSelectedBusinessId(result.businesses[0]?.id ?? "");
-        }
+        const proceed = async () => {
+          if (result.businesses.length === 1) {
+            await finishBusinessSelection(SESSION_MARKER, result.businesses[0]!);
+          } else {
+            setToken(SESSION_MARKER);
+            setBusinesses(result.businesses);
+            setSelectedBusinessId(result.businesses[0]?.id ?? "");
+          }
+        };
+        // Offline shop server: show the one-time recovery code before going on.
+        if (result.recoveryCode) { setPendingRecovery({ code: result.recoveryCode, next: proceed }); return; }
+        await proceed();
       } else {
         const response = await apiRequest<AuthResult>("/auth/login", {
           method: "POST",
@@ -212,6 +220,7 @@ export default function AuthGate({ onAuthenticated }: Props) {
     }
   }
 
+  if (pendingRecovery) return <RecoveryCodeScreen code={pendingRecovery.code} onDone={() => { const n = pendingRecovery.next; setPendingRecovery(null); void n().catch((e) => setMessage(e instanceof Error ? e.message : "Could not continue.")); }} />;
   if (pinOpen) return <PinSignIn onDone={onAuthenticated} onBack={() => setPinOpen(false)} />;
   if (resetToken) return <ResetPasswordScreen token={resetToken} onDone={() => { setResetToken(""); setForgotOpen(false); setMode("login"); }} />;
   if (forgotOpen) return <ForgotPasswordScreen initialEmail={email} onBack={() => setForgotOpen(false)} />;

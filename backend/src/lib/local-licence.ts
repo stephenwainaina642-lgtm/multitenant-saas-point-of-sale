@@ -63,7 +63,7 @@ export function evaluateLocal(i: LocalInput, now = new Date()): { status: LocalS
 /** Which requests a read-only install still accepts: signing in/out and installing a licence. Everything else that changes data is refused. */
 export function localMayProceed(method: string, url: string): boolean {
   if (method === "GET" || method === "HEAD" || method === "OPTIONS") return true;
-  return url.startsWith("/api/local-licence") || url.startsWith("/api/auth/login") || url.startsWith("/api/auth/logout");
+  return url.startsWith("/api/local-licence") || url.startsWith("/api/local-recovery") || url.startsWith("/api/auth/login") || url.startsWith("/api/auth/logout");
 }
 
 // ---------- files and cache (used by the running server) ----------
