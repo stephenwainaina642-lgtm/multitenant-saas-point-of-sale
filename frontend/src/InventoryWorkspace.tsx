@@ -50,10 +50,20 @@ export default function InventoryWorkspace() {
   const [notes, setNotes] = useState("");
 
   // Everything that can still be sold: more than zero in stock. Sold-out items are left out.
+  const [listMode, setListMode] = useState<"stock" | "restock">("stock");
+  const restock = listMode === "restock";
   const available = useMemo(
-    () => products.filter((p) => numberValue(p.stockQuantity) > 0).sort((a, b) => a.name.localeCompare(b.name)),
-    [products]
+    () => products
+      .filter((p) => {
+        const stock = numberValue(p.stockQuantity);
+        const minimum = numberValue(p.minimumStock);
+        // "Restock" = sold out, or at or below the minimum the owner set.
+        return restock ? stock <= 0 || (minimum > 0 && stock <= minimum) : stock > 0;
+      })
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    [products, restock]
   );
+  const listTitle = restock ? "Items to restock" : "Available stock";
   const printedAt = new Date().toLocaleString("en-KE", { dateStyle: "medium", timeStyle: "short" });
 
   const [showPrices, setShowPrices] = useState(true);
@@ -68,19 +78,19 @@ export default function InventoryWorkspace() {
       groups.set(key, [...(groups.get(key) ?? []), p]);
     }
     const names = [...groups.keys()].sort((a, b) => (a === "Other" ? 1 : b === "Other" ? -1 : a.localeCompare(b)));
-    const businessName = sessionStorage.getItem("pos_business_name") || "Available stock";
+    const businessName = sessionStorage.getItem("pos_business_name") || listTitle;
     const date = new Date().toLocaleDateString("en-KE", { dateStyle: "medium" });
-    const lines = [`*${businessName} - available stock*`, date, ""];
+    const lines = [`*${businessName} - ${listTitle.toLowerCase()}*`, date, ""];
     for (const name of names) {
       lines.push(`*${name}*`);
       for (const p of groups.get(name)!) {
-        const qty = `${quantityText(p.stockQuantity)} ${p.unitOfMeasure}`;
+        const qty = restock && numberValue(p.stockQuantity) <= 0 ? "sold out" : `${quantityText(p.stockQuantity)} ${p.unitOfMeasure}${restock ? " left" : ""}`;
         lines.push(`- ${p.name} (${qty})${showPrices && p.sellingPrice !== undefined ? ` - ${money(p.sellingPrice)}` : ""}`);
       }
       lines.push("");
     }
     return lines.join("\n").trim();
-  }, [available, showPrices]);
+  }, [available, showPrices, listTitle]);
 
   async function copyStockText() {
     const box = document.getElementById("stock-text-box") as HTMLTextAreaElement | null;
@@ -96,13 +106,13 @@ export default function InventoryWorkspace() {
 
   function downloadAvailableCsv() {
     const cell = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const rows = [["Product", "SKU", "In stock", "Unit", "Selling price (KSh)"],
-      ...available.map((p) => [p.name, p.sku ?? "", numberValue(p.stockQuantity), p.unitOfMeasure, p.sellingPrice === undefined ? "" : numberValue(p.sellingPrice)])];
+    const rows = [["Product", "SKU", "In stock", "Unit", "Minimum", "Selling price (KSh)"],
+      ...available.map((p) => [p.name, p.sku ?? "", numberValue(p.stockQuantity), p.unitOfMeasure, numberValue(p.minimumStock), p.sellingPrice === undefined ? "" : numberValue(p.sellingPrice)])];
     const csv = rows.map((r) => r.map(cell).join(",")).join("\r\n");
     const url = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8;" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = `nexaPOS-available-stock-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `nexaPOS-${restock ? "restock-list" : "available-stock"}-${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(link); link.click(); link.remove();
     URL.revokeObjectURL(url);
   }
@@ -346,9 +356,13 @@ export default function InventoryWorkspace() {
       <section className="inventory-panel">
         <h2>Current stock</h2>
         <p className="inventory-muted">Live quantities from your selected business.</p>
-        <div className="no-print" style={{ display: "flex", gap: 10, flexWrap: "wrap", margin: "4px 0 12px" }}>
-          <button type="button" className="button-secondary" disabled={loading || available.length === 0} onClick={() => window.print()}>Print available stock ({available.length})</button>
-          <button type="button" className="button-secondary" disabled={loading || available.length === 0} onClick={downloadAvailableCsv}>Download available stock (CSV)</button>
+        <div className="no-print" style={{ display: "flex", gap: 10, flexWrap: "wrap", margin: "4px 0 12px", alignItems: "center" }}>
+          <select aria-label="Which list" value={listMode} onChange={(e) => setListMode(e.target.value as "stock" | "restock")} style={{ padding: "8px 10px", borderRadius: 8 }}>
+            <option value="stock">List: items in stock</option>
+            <option value="restock">List: items to restock (low or sold out)</option>
+          </select>
+          <button type="button" className="button-secondary" disabled={loading || available.length === 0} onClick={() => window.print()}>Print {restock ? "restock list" : "available stock"} ({available.length})</button>
+          <button type="button" className="button-secondary" disabled={loading || available.length === 0} onClick={downloadAvailableCsv}>Download {restock ? "restock list" : "available stock"} (CSV)</button>
           <button type="button" className="button-secondary" disabled={loading || available.length === 0} onClick={() => setTextOpen((v) => !v)}>{textOpen ? "Hide text list" : "Text list for WhatsApp"}</button>
         </div>
         {textOpen && (
@@ -393,17 +407,18 @@ export default function InventoryWorkspace() {
       <div className="sale-receipt-print-area stock-print-area">
         <header className="sale-receipt-header">
           <Letterhead />
-          <h1>AVAILABLE STOCK</h1>
-          <p>{printedAt} · {available.length} item{available.length === 1 ? "" : "s"} in stock</p>
+          <h1>{listTitle.toUpperCase()}</h1>
+          <p>{printedAt} · {available.length} item{available.length === 1 ? "" : "s"}{restock ? " to restock" : " in stock"}</p>
         </header>
         <table className="receipt-items-table" style={{ minWidth: 0, width: "100%" }}>
-          <thead><tr><th style={{ textAlign: "left" }}>Product</th><th>SKU</th><th>In stock</th><th>Price</th></tr></thead>
+          <thead><tr><th style={{ textAlign: "left" }}>Product</th><th>SKU</th><th>In stock</th>{restock && <th>Minimum</th>}<th>Price</th></tr></thead>
           <tbody>
             {available.map((p) => (
               <tr key={p.id}>
                 <td style={{ textAlign: "left" }}><strong>{p.name}</strong></td>
                 <td>{p.sku || "—"}</td>
                 <td>{quantityText(p.stockQuantity)} {p.unitOfMeasure}</td>
+                {restock && <td>{quantityText(p.minimumStock)} {p.unitOfMeasure}</td>}
                 <td>{p.sellingPrice === undefined ? "—" : money(p.sellingPrice)}</td>
               </tr>
             ))}
