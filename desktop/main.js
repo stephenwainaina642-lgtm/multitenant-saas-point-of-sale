@@ -4,7 +4,7 @@ const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
-const { execFileSync } = require("child_process");
+const { execFileSync, execFile } = require("child_process");
 
 // "server" edition (installed on the shop's main PC) also runs the shop's own database and server.
 // "cloud" edition (default) only opens a nexaPOS address: the hosted site, or the shop's server PC.
@@ -175,6 +175,21 @@ else {
     });
 
     const showAddresses = () => dialog.showMessageBox({ message: "Other tills in the shop open this address:\n\n" + (lanAddresses().join("\n") || "(no network found)") + "\n\nKeep this PC on while the shop is open." });
+    // Windows blocks other PCs and phones from reaching this one until a firewall rule exists. Creating it needs
+    // administrator permission, so Windows shows its own permission prompt; nothing happens unless the person accepts.
+    const FW_RULE = "nexaPOS shop server";
+    const run = (cmd, args) => new Promise((resolve) => execFile(cmd, args, { windowsHide: true }, (err, out) => resolve({ err, out: String(out || "") })));
+    const allowOtherTills = async () => {
+      if (process.platform !== "win32") return dialog.showMessageBox({ message: "This is only needed on Windows." });
+      const have = await run("netsh", ["advfirewall", "firewall", "show", "rule", `name=${FW_RULE}`]);
+      if (!have.err && /Rule Name/i.test(have.out)) return dialog.showMessageBox({ message: "Other tills are already allowed.\n\nIf a phone or PC still cannot open the address, check that this PC's Wi-Fi or network is set to Private (Settings > Network & Internet > Properties)." });
+      const add = `netsh advfirewall firewall add rule name="${FW_RULE}" dir=in action=allow protocol=TCP localport=${SERVER_PORT} profile=private,domain`;
+      const r = await run("powershell.exe", ["-NoProfile", "-Command", `Start-Process cmd -ArgumentList '/c ${add}' -Verb RunAs -Wait`]);
+      if (r.err) return dialog.showMessageBox({ type: "warning", message: "Windows did not give permission, so nothing was changed.\n\nChoose \"Allow other tills on this network\" again and press Yes on the Windows prompt." });
+      const check = await run("netsh", ["advfirewall", "firewall", "show", "rule", `name=${FW_RULE}`]);
+      if (check.err || !/Rule Name/i.test(check.out)) return dialog.showMessageBox({ type: "warning", message: "The permission was not given, so other tills are still blocked." });
+      return dialog.showMessageBox({ message: "Done. Other tills on this network can now open the address.\n\nThis PC's network must be set to Private (Settings > Network & Internet > Properties) for this to work." });
+    };
     const about = () => dialog.showMessageBox({ message: `nexaPOS ${edition === "server" ? "shop server" : "desktop"} ${app.getVersion()}\nDevice code: ${deviceCode()}` });
     const help = [{ label: "About nexaPOS", click: about }];
     const backupMenu = edition === "server" ? [{ label: "Backups", submenu: [
@@ -185,7 +200,7 @@ else {
       { type: "separator" },
       { label: "A backup is made automatically once a day", enabled: false },
     ] }] : [];
-    if (edition === "server") help.unshift({ label: "Address for other tills", click: showAddresses });
+    if (edition === "server") help.unshift({ label: "Allow other tills on this network", click: allowOtherTills }, { label: "Address for other tills", click: showAddresses });
     else help.unshift({ label: "Change server address", click: () => win && win.loadFile(path.join(__dirname, "connect.html")) });
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       { label: "nexaPOS", submenu: [

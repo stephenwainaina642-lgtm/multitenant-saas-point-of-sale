@@ -57,6 +57,19 @@ export default function OfflineSigninPanel() {
     setNote("Offline sign-in is off for you on this PC.");
   }
 
+  // PIN sign-in needs a browser feature that only exists on secure pages (https, or the server PC itself).
+  // On a till that opens the shop server by its network address (plain http) it is missing, so say so instead of failing.
+  if (typeof crypto === "undefined" || !crypto.subtle) {
+    return (
+      <article className="panel" style={{ padding: 24, marginTop: 20 }}>
+        <div className="panel-heading"><div>
+          <h2>Sign in without internet</h2>
+          <p>PIN sign-in is not available on this till because it opens the shop server by its network address. Sign in with your email and password here. PIN sign-in works on the server PC itself.</p>
+        </div></div>
+      </article>
+    );
+  }
+
   return (
     <article className="panel" style={{ padding: 24, marginTop: 20 }}>
       <div className="panel-heading">
