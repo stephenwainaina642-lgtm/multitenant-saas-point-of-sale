@@ -136,10 +136,46 @@ export async function checkInNow(c: LocalConfig = localConfig(), doFetch: typeof
   return { ok: true, message: "Licence checked." };
 }
 
-/** Plan limits from the licence for the entitlement check. Null in the cloud, when not enforced, or when no genuine licence is installed. */
-export function localLicenceLimits(): { employees: number | null; branches: number | null; plan: string } | null {
+/** The genuine, enforced licence of this offline install, or null (cloud, licensing off, no/withdrawn licence). */
+function genuineStatus(): LocalStatus | null {
   if (process.env.LOCAL_SERVER !== "1") return null;
   const s = currentLocalStatus();
   if (!s.enforced || !s.limits || !s.licenceId || s.state === "revoked" || s.state === "invalid") return null;
-  return { employees: s.limits.employees, branches: s.limits.branches, plan: s.plan ?? "licence" };
+  return s;
+}
+
+/** Plan limits from the licence for the entitlement check. Null in the cloud, when not enforced, or when no genuine licence is installed. */
+export function localLicenceLimits(): { employees: number | null; branches: number | null; plan: string } | null {
+  const s = genuineStatus();
+  return s && s.limits ? { employees: s.limits.employees, branches: s.limits.branches, plan: s.plan ?? "licence" } : null;
+}
+
+/**
+ * Optional modules the licence includes. Null means "no restriction": the cloud, no genuine licence, or a licence that
+ * lists no modules (so an older licence never switches features off by surprise).
+ */
+export function localLicenceModules(): string[] | null {
+  const s = genuineStatus();
+  return s && s.modules.length > 0 ? s.modules : null;
+}
+export const licenceAllowsModule = (name: string): boolean => {
+  const list = localLicenceModules();
+  return !list || list.includes(name);
+};
+
+// Terminals: a till is a browser or PC that has used the shop server in the last 15 minutes (it identifies itself with a
+// random id it keeps). Counted in memory, so no database change; a restart or 15 idle minutes frees the place.
+const TILL_IDLE_MS = 15 * 60_000;
+const tills = new Map<string, number>();
+export const resetTills = () => tills.clear();
+
+/** Registers activity from a till. Refuses a NEW till only when the licence's terminal limit is already used up. */
+export function checkTill(id: string, now = Date.now()): { ok: true } | { ok: false; limit: number; plan: string } {
+  const s = genuineStatus();
+  const limit = s?.limits?.terminals ?? null;
+  if (!s || limit == null) return { ok: true };
+  for (const [k, at] of tills) if (now - at > TILL_IDLE_MS) tills.delete(k);
+  if (!tills.has(id) && tills.size >= limit) return { ok: false, limit, plan: s.plan ?? "licence" };
+  tills.set(id, now);
+  return { ok: true };
 }

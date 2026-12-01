@@ -5,6 +5,7 @@ import { denialMessage } from "../business/business-context.service.js";
 import { resolvePermissions } from "./permissions.js";
 import { isPublicId } from "../lib/public-id.js";
 import { effectiveStatus, restrictedMayProceed } from "../lib/subscription.js";
+import { licenceAllowsModule } from "../lib/local-licence.js";
 import { MODULE_INFO, moduleError, moduleForRequest, type ModuleName } from "../lib/packages.js";
 
 export type BusinessRequest = AuthenticatedRequest & {
@@ -106,7 +107,7 @@ export async function requireBusinessAccess(
     }
     // Switched-off modules are refused here, for every route of that feature, not just hidden in the menu.
     const needed = moduleForRequest(req.baseUrl, req.path);
-    if (needed && !membership.business.modules.includes(needed)) return moduleError(res, MODULE_INFO[needed as ModuleName].label);
+    if (needed && (!membership.business.modules.includes(needed) || !licenceAllowsModule(needed))) return moduleError(res, MODULE_INFO[needed as ModuleName].label);
 
     // Which branch? Staff assigned to a branch stay in it; people with "branches.all" may pick one
     // with X-Branch-ID; everyone else without an assignment works in the Main branch.

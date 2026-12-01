@@ -158,3 +158,45 @@ describe("the running offline server", () => {
     expect(allowed.status).not.toBe(402);
   }, 60_000);
 });
+
+describe("terminal and module limits from the licence", () => {
+  const PORT = 5967; const base = `http://127.0.0.1:${PORT}`;
+  let srv: RunningServer; let dir: string; let shop: Awaited<ReturnType<typeof registerTenant>>; let token = "";
+  const call = async (p: string, init: { method?: string; till?: string; body?: string } = {}) => {
+    const r = await fetch(`${base}${p}`, { method: init.method, body: init.body, headers: { "content-type": "application/json", "x-auth-mode": "bearer", authorization: `Bearer ${token}`, "x-business-id": shop.businessPublicId, ...(init.till && { "x-till-id": init.till }) } });
+    let body: any = {}; try { body = await r.json(); } catch { /* none */ }
+    return { status: r.status, body };
+  };
+  beforeAll(async () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "nexa-licdir-"));
+    await resetData();
+    srv = startServer(PORT, { NODE_ENV: "production", LOCAL_SERVER: "1", JWT_SECRET: "local-licence-test-secret-0123456789abcdef", OPEN_REGISTRATION: "1", LICENCE_PUBLIC_KEY: keys.publicKey, LICENCE_DIR: dir, DEVICE_ID: DEVICE, LICENCE_TRIAL_DAYS: "14" });
+    await waitForHealth(`${base}/api/health`, 20_000, srv);
+    shop = await registerTenant("Limits Shop");
+    token = (await (await fetch(`${base}/api/auth/login`, { method: "POST", headers: { "content-type": "application/json", "x-auth-mode": "bearer" }, body: JSON.stringify({ email: shop.email, password: PASSWORD }) })).json() as any).data.token;
+    const file = signLicence(lic({ modules: ["purchasing"], limits: { employees: 5, branches: 3, terminals: 2 } }), keys.privateKey);
+    const r = await fetch(`${base}/api/local-licence`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ file }) });
+    expect(r.status).toBe(200);
+  }, 90_000);
+  afterAll(async () => { await srv?.stop(); fs.rmSync(dir, { recursive: true, force: true }); });
+
+  it("lets as many tills work as the licence allows and refuses an extra one", async () => {
+    expect((await call("/api/branches", { till: "till-aaaaaaaa" })).status).toBe(200);
+    expect((await call("/api/branches", { till: "till-bbbbbbbb" })).status).toBe(200);
+    const third = await call("/api/branches", { till: "till-cccccccc" });
+    expect(third.status).toBe(403); expect(third.body.code).toBe("TERMINAL_LIMIT"); expect(third.body.message).toMatch(/allows 2 tills/);
+    expect((await call("/api/branches", { till: "till-aaaaaaaa" })).status).toBe(200); // a till already in keeps working
+  });
+  it("still lets a refused till see the licence page and the health check", async () => {
+    expect((await fetch(`${base}/api/local-licence`, { headers: { "x-till-id": "till-cccccccc" } })).status).toBe(200);
+    expect((await fetch(`${base}/api/health`, { headers: { "x-till-id": "till-cccccccc" } })).status).toBe(200);
+  });
+  it("calls without a till id (callbacks, scripts) are not counted or refused", async () => {
+    expect((await call("/api/branches")).status).toBe(200);
+  });
+  it("only the modules in the licence work; the rest are refused", async () => {
+    expect((await call("/api/suppliers", { till: "till-aaaaaaaa" })).status).toBe(200);            // purchasing: in the licence
+    const docs = await call("/api/quotations", { till: "till-aaaaaaaa" });                          // documents: not in the licence
+    expect(docs.status).toBe(403); expect(docs.body.message).toMatch(/not included/);
+  });
+});

@@ -37,12 +37,12 @@ describe("API security hardening", () => {
         headers: {
           origin: "http://localhost:5173",
           "access-control-request-method": "POST",
-          "access-control-request-headers": "authorization,x-business-id,idempotency-key,content-type",
+          "access-control-request-headers": "authorization,x-business-id,idempotency-key,content-type,x-till-id",
         },
       });
       expect(res.status).toBeLessThan(300);
       const allowed = (res.headers.get("access-control-allow-headers") ?? "").toLowerCase();
-      for (const h of ["authorization", "x-business-id", "idempotency-key"]) expect(allowed).toContain(h);
+      for (const h of ["authorization", "x-business-id", "idempotency-key", "x-till-id"]) expect(allowed).toContain(h);
     });
 
     it("returns clean JSON for malformed bodies, oversized bodies and unknown routes", async () => {
