@@ -3,6 +3,7 @@ import { apiRequest } from "./api/client";
 import Letterhead from "./Letterhead";
 import { mpesaCodeError, normalizeMpesaCode } from "./mpesa";
 import { money } from "./money";
+import { newId } from "./newId";
 
 type Unpaid = {
   customer: { id: string; name: string };
@@ -30,7 +31,7 @@ export default function SettleDebtModal({ customerId, onClose, onDone }: { custo
   const [error, setError] = useState("");
   const [done, setDone] = useState<Settled | null>(null);
   const [paidWith, setPaidWith] = useState<{ method: string; reference: string; at: Date } | null>(null);
-  const keyRef = useRef(crypto.randomUUID());
+  const keyRef = useRef(newId());
 
   useEffect(() => {
     apiRequest<Unpaid>(`/customers/${encodeURIComponent(customerId)}/unpaid-sales`, auth())

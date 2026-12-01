@@ -11,6 +11,7 @@ import MpesaSettings from "./integrations/MpesaSettings";
 import PesapalSettings from "./integrations/PesapalSettings";
 import { session, type Integration, type IntegrationList } from "./integrations/types";
 import "./integrations/integrations.css";
+import { newId } from "./newId";
 
 type SaveBody = { environment: string; config: Record<string, string>; secrets: Record<string, string> };
 type TestResult = { ok: boolean; message: string; integration: Integration };
@@ -49,7 +50,7 @@ export default function IntegrationsWorkspace() {
   };
 
   const test = (item: Integration) => run(item, "test", async () => {
-    const r = await apiRequest<TestResult>(`/integrations/${item.provider}/test`, { ...session(), method: "POST", idempotencyKey: crypto.randomUUID() });
+    const r = await apiRequest<TestResult>(`/integrations/${item.provider}/test`, { ...session(), method: "POST", idempotencyKey: newId() });
     if (r.data) {
       replace(r.data.integration);
       r.data.ok ? notify.success(r.data.message) : notify.error(r.data.message);

@@ -13,6 +13,7 @@ import { centsToNumber, computeVat, type VatSettings } from "./vatMath";
 import PesapalCheckoutPanel, { type PesapalRequest } from "./integrations/PesapalCheckoutPanel";
 import MpesaStkPanel, { type StkMode, type StkRequest } from "./integrations/MpesaStkPanel";
 import "./integrations/integrations.css";
+import { newId } from "./newId";
 
 type Product = {
   id: string;
@@ -512,7 +513,7 @@ export default function PointOfSaleWorkspace() {
       paymentReference: pspPaid ? pspPaid.confirmationCode : stkPaid ? stkPaid.mpesaReceipt : paid > 0 && paymentMethod === "mpesa" ? normalizeMpesaCode(mpesaCode) : null,
       notes: notes.trim() || null,
     };
-    const key = crypto.randomUUID();
+    const key = newId();
     // Rung up with no connection: tell the server when it really happened, so it records the sale even if
     // another till sold the same stock in the meantime (the difference is flagged for the manager to review).
     if (!navigator.onLine) (payload as Record<string, unknown>).offlineSoldAt = new Date().toISOString();

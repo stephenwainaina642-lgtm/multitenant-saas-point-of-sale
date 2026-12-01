@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { apiRequest } from "./api/client";
 import { mpesaCodeError, normalizeMpesaCode } from "./mpesa";
 import { money } from "./money";
+import { newId } from "./newId";
 
 type Props = { saleId: string; balanceDue: number; onRecorded: () => void };
 
@@ -15,7 +16,7 @@ export default function RecordPaymentForm({ saleId, balanceDue, onRecorded }: Pr
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // One key per form: submitting twice (double tap, bad network) records one payment.
-  const keyRef = useRef(crypto.randomUUID());
+  const keyRef = useRef(newId());
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -43,7 +44,7 @@ export default function RecordPaymentForm({ saleId, balanceDue, onRecorded }: Pr
           ...(method === "mpesa" ? { reference: normalizeMpesaCode(code) } : reference.trim() ? { reference: reference.trim() } : {}),
         },
       });
-      keyRef.current = crypto.randomUUID();
+      keyRef.current = newId();
       onRecorded();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not record the payment.");

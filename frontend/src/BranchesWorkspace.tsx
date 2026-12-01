@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { apiRequest } from "./api/client";
 import { can } from "./permissions";
 import { useNotify } from "./useNotify";
+import { newId } from "./newId";
 
 type Branch = { id: string; name: string; address: string | null; phone: string | null; isMain: boolean; isActive: boolean; current: boolean };
 type Product = { id: string; name: string; sku: string | null; stockQuantity: number | string; isActive: boolean };
@@ -38,7 +39,7 @@ export default function BranchesWorkspace() {
   const [to, setTo] = useState("");
   const [lines, setLines] = useState<{ productId: string; quantity: string }[]>([{ productId: "", quantity: "" }]);
   const [tNote, setTNote] = useState("");
-  const keyRef = useRef(crypto.randomUUID());
+  const keyRef = useRef(newId());
 
   const load = useCallback(async () => {
     const opts = { token, businessId };
@@ -85,7 +86,7 @@ export default function BranchesWorkspace() {
     if (items.length === 0) return setError("Add at least one product and quantity.");
     void run("Stock moved.", async () => {
       await apiRequest("/branches/transfers", { method: "POST", token, businessId, idempotencyKey: keyRef.current, body: { fromBranchId: from, toBranchId: to, items, notes: tNote } });
-      keyRef.current = crypto.randomUUID();
+      keyRef.current = newId();
       setLines([{ productId: "", quantity: "" }]); setTNote("");
     });
   }

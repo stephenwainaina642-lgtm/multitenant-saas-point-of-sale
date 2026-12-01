@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { apiRequest } from "../api/client";
 import { money } from "../money";
+import { newId } from "../newId";
 
 export type PesapalRequest = {
   id: string;
@@ -35,7 +36,7 @@ export default function PesapalCheckoutPanel({ token, businessId, amount, reques
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const [qr, setQr] = useState("");
-  const attemptKey = useRef<string>(crypto.randomUUID());
+  const attemptKey = useRef<string>(newId());
   const requestRef = useRef(request);
   requestRef.current = request;
 
@@ -78,7 +79,7 @@ export default function PesapalCheckoutPanel({ token, businessId, amount, reques
     }
   }
 
-  const reset = () => { onRequest(null); attemptKey.current = crypto.randomUUID(); setProblem(""); };
+  const reset = () => { onRequest(null); attemptKey.current = newId(); setProblem(""); };
   const st = request?.status;
 
   return (
