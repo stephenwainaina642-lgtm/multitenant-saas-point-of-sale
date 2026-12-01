@@ -14,6 +14,7 @@ type Product = {
   minimumStock: number | string;
   unitOfMeasure: string;
   sellingPrice?: number | string;
+  categoryName?: string | null;
 };
 
 type Movement = {
@@ -54,6 +55,44 @@ export default function InventoryWorkspace() {
     [products]
   );
   const printedAt = new Date().toLocaleString("en-KE", { dateStyle: "medium", timeStyle: "short" });
+
+  const [showPrices, setShowPrices] = useState(true);
+  const [textOpen, setTextOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  // Plain text for WhatsApp: one block per category (e.g. Men / Women), *bold* headings, one line per item.
+  const stockText = useMemo(() => {
+    const groups = new Map<string, Product[]>();
+    for (const p of available) {
+      const key = (p.categoryName || "").trim() || "Other";
+      groups.set(key, [...(groups.get(key) ?? []), p]);
+    }
+    const names = [...groups.keys()].sort((a, b) => (a === "Other" ? 1 : b === "Other" ? -1 : a.localeCompare(b)));
+    const businessName = sessionStorage.getItem("pos_business_name") || "Available stock";
+    const date = new Date().toLocaleDateString("en-KE", { dateStyle: "medium" });
+    const lines = [`*${businessName} - available stock*`, date, ""];
+    for (const name of names) {
+      lines.push(`*${name}*`);
+      for (const p of groups.get(name)!) {
+        const qty = `${quantityText(p.stockQuantity)} ${p.unitOfMeasure}`;
+        lines.push(`- ${p.name} (${qty})${showPrices && p.sellingPrice !== undefined ? ` - ${money(p.sellingPrice)}` : ""}`);
+      }
+      lines.push("");
+    }
+    return lines.join("\n").trim();
+  }, [available, showPrices]);
+
+  async function copyStockText() {
+    const box = document.getElementById("stock-text-box") as HTMLTextAreaElement | null;
+    try {
+      await navigator.clipboard.writeText(box ? box.value : stockText);
+    } catch {
+      // Plain-http tills have no clipboard access; select the text and use the older copy command.
+      if (box) { box.focus(); box.select(); document.execCommand("copy"); }
+    }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 2500);
+  }
 
   function downloadAvailableCsv() {
     const cell = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
@@ -310,7 +349,18 @@ export default function InventoryWorkspace() {
         <div className="no-print" style={{ display: "flex", gap: 10, flexWrap: "wrap", margin: "4px 0 12px" }}>
           <button type="button" className="button-secondary" disabled={loading || available.length === 0} onClick={() => window.print()}>Print available stock ({available.length})</button>
           <button type="button" className="button-secondary" disabled={loading || available.length === 0} onClick={downloadAvailableCsv}>Download available stock (CSV)</button>
+          <button type="button" className="button-secondary" disabled={loading || available.length === 0} onClick={() => setTextOpen((v) => !v)}>{textOpen ? "Hide text list" : "Text list for WhatsApp"}</button>
         </div>
+        {textOpen && (
+          <div className="no-print" style={{ display: "grid", gap: 8, margin: "0 0 14px" }}>
+            <p className="inventory-muted" style={{ margin: 0 }}>Grouped by product category (for example Men and Women). Copy it and paste into WhatsApp. You can edit it first.</p>
+            <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <input type="checkbox" checked={showPrices} onChange={(e) => setShowPrices(e.target.checked)} /> Show prices
+            </label>
+            <textarea id="stock-text-box" key={stockText} defaultValue={stockText} rows={12} style={{ width: "100%", fontFamily: "inherit", padding: 10, borderRadius: 8, border: "1px solid #cfd8d2" }} />
+            <div><button type="button" className="button-secondary" onClick={copyStockText}>{copied ? "Copied" : "Copy text"}</button></div>
+          </div>
+        )}
         <input className="inventory-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search product or SKU..." />
         <div className="inventory-table-wrap">
           <table className="inventory-table">
