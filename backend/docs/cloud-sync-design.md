@@ -53,3 +53,23 @@ NOT testable from the build sandbox: a real Windows shop pushing to the real Ren
 
 ## Not included
 Two-way sync, merging two live copies, syncing staff logins, syncing saved credentials, automatic deletion in the cloud.
+
+## Status: built (steps 1 to 4)
+
+Built and tested, not yet run against a real shop over the internet.
+
+**Switching it on for a shop**
+1. The shop owner gets a normal cloud account through the invite flow. Leave it empty (no products or sales): it becomes the cloud copy.
+2. Super Admin > Licences > the shop's licence > Cloud copy. Choose that business, press Connect and make token. The token is shown once; only a hash is stored.
+3. Give the token to the shop owner. In the shop app: Settings > Cloud copy > paste the token > Save token. The shop server sends its records every 2 minutes; "Copy now" does it at once. The first copy sends everything in batches of 500.
+4. Watch progress and differences in the same Super Admin panel. A new token replaces the old one at once (use it if the shop computer is replaced). Stop cloud copy keeps what is already in the cloud.
+
+**Rules that hold**
+- One way only: shop to cloud. The cloud never changes the shop.
+- Sales, payments, refunds and stock movements are never overwritten. A changed total is listed as a difference for review.
+- Nothing is deleted in the cloud when it is deleted in the shop.
+- Passwords, sign-in data and licence files never leave the shop; staff arrive as names only and cannot sign in to the cloud copy.
+- Cloud stock follows the pushed branch stock (the database calculates it); negative branch stock shows as 0 in the cloud.
+- The sync token is separate from the licence file. The cloud checks the licence is active (and, for term licences, not expired past its grace days).
+
+**Still to do:** a pilot with one real shop; a cloud-side screen where the owner reads the copy on a phone is the normal app signed in to the copy business (no new screen was built).
