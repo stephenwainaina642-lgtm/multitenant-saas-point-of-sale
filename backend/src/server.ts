@@ -43,6 +43,8 @@ import taxRoutes from "./tax/tax.routes.js";
 import integrationRoutes from "./modules/integrations/integration.routes.js";
 import employeeRoutes from "./employees/employee.routes.js";
 import localLicenceRoutes from "./licence/local-licence.routes.js";
+import localSyncRoutes from "./sync/local-sync.routes.js";
+import { startSyncLoop } from "./sync/sender.js";
 import syncRoutes from "./sync/sync.routes.js";
 import localRecoveryRoutes from "./licence/local-recovery.routes.js";
 import { currentLocalStatus, checkInNow, localMayProceed, checkTill } from "./lib/local-licence.js";
@@ -110,6 +112,7 @@ if (config.localServer) {
   });
   app.use("/api/local-licence", localLicenceRoutes);
   app.use("/api/local-recovery", localRecoveryRoutes);
+  app.use("/api/local-sync", localSyncRoutes);
 }
 app.use("/api/platform", platformRoutes);
 app.use("/api/auth", authRoutes);
@@ -189,6 +192,7 @@ async function start() {
     // Renew the licence when the internet is there; the shop keeps working without it until the offline window ends.
     setTimeout(() => void checkInNow().catch(() => undefined), 15_000).unref();
     setInterval(() => void checkInNow().catch(() => undefined), 6 * 3600_000).unref();
+    startSyncLoop(prisma); // pushes this shop's records to its cloud copy while a sync token is saved
   }
   const server = app.listen(PORT, () => {
     console.log(`POS backend running on port ${PORT} (${config.nodeEnv})`);

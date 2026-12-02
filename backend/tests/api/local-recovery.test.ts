@@ -48,6 +48,8 @@ describe("offline shop server: owner recovery code", () => {
     expect((await login(PW1)).status).toBe(200);
   });
   it("the right code sets the new password, ends old sessions, and replaces the code", async () => {
+    // Sessions are cut off by whole seconds: wait out the second the sign-up token was issued in, or the old token can survive the reset by chance.
+    await new Promise((r) => setTimeout(r, 1100));
     const lower = code1.toLowerCase().replace(/-/g, " "); // typed carelessly
     const r = await call("/api/local-recovery/reset", { body: { code: lower, newPassword: PW2 } });
     expect(r.status).toBe(200);
