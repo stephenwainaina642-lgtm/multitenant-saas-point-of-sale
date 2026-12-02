@@ -25,12 +25,88 @@ function saveFile(file: File, customer: string) {
   const a = document.createElement("a"); a.href = url; a.download = `nexaPOS-licence-${customer.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") || "customer"}.nexalicence`; a.click(); URL.revokeObjectURL(url);
 }
 
+type Diff = { id: string; entity: string; recordId: string; reason: string; shopValues: unknown; cloudValues: unknown; status: string; at: string };
+type SyncInfo = { linked: false; licenceStatus: string } | { linked: true; licenceStatus: string; status: string; business: string; businessId: string; installId: string | null; lastPushAt: string | null; lastOkAt: string | null; lastError: string | null; recordsReceived: number; since: string; differences: Diff[] };
+type Candidate = { id: string; name: string; createdAt: string };
+
+/** One shop's cloud copy: connect it to a fresh business, hand over the token, watch progress, review differences. */
+function CloudCopy({ token, licence, onClose }: { token: string; licence: Lic; onClose: () => void }) {
+  const [info, setInfo] = useState<SyncInfo | null>(null);
+  const [cands, setCands] = useState<Candidate[]>([]);
+  const [pick, setPick] = useState("");
+  const [secret, setSecret] = useState("");
+  const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
+  const base = `/platform/licences/${licence.id}/sync`;
+  const load = useCallback(async () => {
+    try {
+      const r = await apiRequest<SyncInfo>(base, { token }); setInfo(r.data ?? null);
+      if (r.data && !r.data.linked) setCands((await apiRequest<Candidate[]>("/platform/sync-candidates", { token })).data ?? []);
+    } catch (e) { setError(msg(e)); }
+  }, [base, token]);
+  useEffect(() => { void load(); }, [load]);
+  const act = async (fn: () => Promise<void>) => { setBusy(true); setError(""); try { await fn(); await load(); } catch (e) { setError(msg(e)); } finally { setBusy(false); } };
+  const link = () => act(async () => { const r = await apiRequest<{ token: string }>(base, { method: "POST", token, body: { businessId: pick } }); setSecret(r.data?.token ?? ""); });
+  const reset = () => { if (window.confirm("Make a new token? The shop's current token stops working at once, and the shop must paste the new one.")) void act(async () => { const r = await apiRequest<{ token: string }>(`${base}/token`, { method: "POST", token, body: {} }); setSecret(r.data?.token ?? ""); }); };
+  const stop = () => { if (window.confirm("Stop the cloud copy for this shop? Records already in the cloud are kept.")) void act(async () => { await apiRequest(`${base}/stop`, { method: "POST", token, body: {} }); setSecret(""); }); };
+  const reviewed = (d: Diff) => act(async () => { await apiRequest(`${base}/differences/${d.id}/resolve`, { method: "POST", token, body: {} }); });
+
+  return (
+    <div style={{ ...card, display: "grid", gap: 10 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><strong style={{ fontSize: 14 }}>Cloud copy: {licence.customer}</strong><button style={small} onClick={onClose}>Close</button></div>
+      {!info ? <span style={{ color: "#6b7a70" }}>{error || "Loading..."}</span> : !info.linked ? (
+        <>
+          <span style={{ fontSize: 13 }}>Keeps a copy of this shop's sales, stock and reports in the cloud, readable from a phone. Choose the shop owner's cloud account (made through the normal invite). It must have no products or sales yet.</span>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <select style={{ ...input, width: "auto", minWidth: 240 }} value={pick} onChange={(e) => setPick(e.target.value)}><option value="">Choose the cloud business</option>{cands.map((c) => <option key={c.id} value={c.id}>{c.name} (created {day(c.createdAt)})</option>)}</select>
+            <button style={primary} disabled={busy || !pick} onClick={() => void link()}>Connect and make token</button>
+          </div>
+          {cands.length === 0 && <span style={{ fontSize: 12, color: "#6b7a70" }}>No fresh business is available. Invite the shop owner first, then come back.</span>}
+        </>
+      ) : (
+        <>
+          <div style={{ fontSize: 13, display: "grid", gap: 3 }}>
+            <span>Cloud business: <strong>{info.business}</strong> · {info.status === "active" ? "Active" : <span style={{ color: "#b3412f" }}>Stopped</span>}</span>
+            <span>Last records received: {stamp(info.lastOkAt)} · {info.recordsReceived} records in total · {info.installId ? "shop computer connected" : "no computer connected yet"}</span>
+            {info.lastError && <span style={{ color: "#b3412f" }}>Last problem: {info.lastError}</span>}
+          </div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button style={small} disabled={busy} onClick={reset}>New token</button>
+            {info.status === "active" && <button style={small} disabled={busy} onClick={stop}>Stop cloud copy</button>}
+          </div>
+          <div style={{ display: "grid", gap: 6 }}>
+            <strong style={{ fontSize: 13 }}>Differences to review ({info.differences.filter((d) => d.status === "open").length} open)</strong>
+            {info.differences.length === 0 && <span style={{ fontSize: 12, color: "#6b7a70" }}>None. When the shop sends figures that differ from what the cloud already holds, the cloud keeps its copy and lists it here.</span>}
+            {info.differences.map((d) => (
+              <div key={d.id} style={{ border: "1px solid #e8eee9", borderRadius: 8, padding: 8, fontSize: 12, display: "grid", gap: 4, opacity: d.status === "resolved" ? 0.6 : 1 }}>
+                <span><strong>{d.entity}</strong> · {stamp(d.at)} · {d.reason}</span>
+                <code style={{ wordBreak: "break-all" }}>Shop sent: {JSON.stringify(d.shopValues)}</code>
+                <code style={{ wordBreak: "break-all" }}>Cloud keeps: {JSON.stringify(d.cloudValues)}</code>
+                {d.status === "open" ? <div><button style={small} disabled={busy} onClick={() => void reviewed(d)}>Mark as reviewed</button></div> : <span>Reviewed</span>}
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+      {secret && (
+        <div style={{ background: "#fff8e8", border: "1px solid #ecd9a8", borderRadius: 8, padding: 10, display: "grid", gap: 6 }}>
+          <strong style={{ fontSize: 13 }}>Give this token to the shop owner. It is shown only now.</strong>
+          <code style={{ wordBreak: "break-all", fontSize: 12 }}>{secret}</code>
+          <span style={{ fontSize: 12 }}>They paste it in the app under Settings, then Cloud copy. If it is lost, make a new one.</span>
+          <div><button style={small} onClick={() => void navigator.clipboard?.writeText(secret)}>Copy token</button></div>
+        </div>
+      )}
+      {error && <p role="alert" style={{ margin: 0, color: "#b3412f", fontSize: 13 }}>{error}</p>}
+    </div>
+  );
+}
+
 export function LicencesTab({ token }: { token: string }) {
   const [signing, setSigning] = useState<Signing | null>(null);
   const [rows, setRows] = useState<Lic[]>([]);
   const [plans, setPlans] = useState<Plan[]>([]);
   const blank = { customerName: "", planId: "", kind: "perpetual", deviceId: "", deviceLabel: "", maxTerminals: "", termEndsAt: "", maintenanceUntil: "", offlineDays: "30" };
   const [form, setForm] = useState(blank);
+  const [cloud, setCloud] = useState<Lic | null>(null);
   const [edit, setEdit] = useState<{ id: string; customer: string; maxTerminals: string; maintenanceUntil: string } | null>(null);
   const [error, setError] = useState(""); const [note, setNote] = useState(""); const [busy, setBusy] = useState(false);
 
@@ -114,13 +190,14 @@ export function LicencesTab({ token }: { token: string }) {
                 <td style={td}>{l.kind === "term" ? `Until ${day(l.termEndsAt)}` : "One-time"}<div style={{ fontSize: 12, color: "#52625a" }}>Staff {lim(l.limits.employees)} · Branches {lim(l.limits.branches)} · Terminals {lim(l.limits.terminals)}{l.maintenanceUntil ? ` · Updates until ${day(l.maintenanceUntil)}` : ""}</div></td>
                 <td style={td}>{stamp(l.lastCheckInAt)}{l.checkInCount > 0 && <small style={{ color: "#6b7a70" }}> ({l.checkInCount})</small>}</td>
                 <td style={td}>{l.status === "revoked" ? <span style={{ color: "#b3412f" }}>Revoked{l.revokeReason ? `: ${l.revokeReason}` : ""}</span> : "Active"}</td>
-                <td style={{ ...td, whiteSpace: "nowrap" }}>{l.status === "active" && <><button style={small} disabled={busy} onClick={() => void download(l)}>Download file</button> <button style={small} onClick={() => setEdit({ id: l.id, customer: l.customer, maxTerminals: l.limits.terminals == null ? "" : String(l.limits.terminals), maintenanceUntil: l.maintenanceUntil ? l.maintenanceUntil.slice(0, 10) : "" })}>Edit terms</button> <button style={small} disabled={busy} onClick={() => rebind(l)}>Change device</button> <button style={small} disabled={busy} onClick={() => revoke(l)}>Revoke</button></>}</td>
+                <td style={{ ...td, whiteSpace: "nowrap" }}>{l.status === "active" && <><button style={small} disabled={busy} onClick={() => void download(l)}>Download file</button> <button style={small} onClick={() => setEdit({ id: l.id, customer: l.customer, maxTerminals: l.limits.terminals == null ? "" : String(l.limits.terminals), maintenanceUntil: l.maintenanceUntil ? l.maintenanceUntil.slice(0, 10) : "" })}>Edit terms</button> <button style={small} disabled={busy} onClick={() => rebind(l)}>Change device</button> <button style={small} onClick={() => setCloud(l)}>Cloud copy</button> <button style={small} disabled={busy} onClick={() => revoke(l)}>Revoke</button></>}</td>
               </tr>
             ))}
             {rows.length === 0 && <tr><td colSpan={6} style={{ ...td, color: "#6b7a70" }}>No licences issued yet.</td></tr>}
           </tbody>
         </table>
       </div>
+      {cloud && <CloudCopy key={cloud.id} token={token} licence={cloud} onClose={() => setCloud(null)} />}
       {edit && (
         <div style={{ ...card, display: "grid", gap: 8 }}>
           <strong style={{ fontSize: 14 }}>Edit terms: {edit.customer}</strong>
