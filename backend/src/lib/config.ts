@@ -24,6 +24,8 @@ export type AppConfig = {
   /** Public address of the web app, used in password-reset links. */
   appUrl: string | null;
   /** Present only when outgoing e-mail is fully configured. */
+  /** E-mail over HTTPS (port 443). Needed on hosts such as Render's free plan, which block every SMTP port. Takes priority over smtp. */
+  brevo: { apiKey: string; apiUrl: string; from: string } | null;
   smtp: { host: string; port: number; secure: boolean; user: string | null; pass: string | null; from: string } | null;
 };
 
@@ -49,8 +51,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const smtpHost = (env.SMTP_HOST ?? "").trim();
   const mailFrom = (env.MAIL_FROM ?? "").trim();
   const appUrl = (env.APP_URL ?? "").trim().replace(/\/+$/, "");
-  if (smtpHost && (!mailFrom || !appUrl)) {
-    throw new Error("SMTP_HOST is set, so MAIL_FROM and APP_URL must be set too (password-reset e-mails need them).");
+  const brevoKey = (env.BREVO_API_KEY ?? "").trim();
+  if ((smtpHost || brevoKey) && (!mailFrom || !appUrl)) {
+    throw new Error("SMTP_HOST or BREVO_API_KEY is set, so MAIL_FROM and APP_URL must be set too (password-reset e-mails need them).");
   }
   if (appUrl && !/^https?:\/\//.test(appUrl)) throw new Error("APP_URL must start with http:// or https://");
 
@@ -70,6 +73,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     openRegistration: env.OPEN_REGISTRATION === "1",
     accountLoginFailuresMax: Number(env.ACCOUNT_LOGIN_FAILURES_MAX) || 10,
     appUrl: appUrl || null,
+    brevo: brevoKey && mailFrom && appUrl ? { apiKey: brevoKey, apiUrl: (env.BREVO_API_URL ?? "").trim() || "https://api.brevo.com/v3/smtp/email", from: mailFrom } : null,
     smtp: smtpHost && mailFrom && appUrl
       ? {
           host: smtpHost,
