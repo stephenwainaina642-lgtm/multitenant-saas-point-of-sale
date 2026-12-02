@@ -4,6 +4,7 @@ import prisma from "../lib/prisma.js";
 import { isPublicId } from "../lib/public-id.js";
 import { isValidTimeZone, nextDay, startOfDay } from "../lib/timezone.js";
 import { getBusinessReports } from "./reports.service.js";
+import { getInsights } from "./insights.service.js";
 import { getVatReport } from "./vat-report.service.js";
 
 type Range = { startDate: Date; endDateExclusive: Date; timeZone: string };
@@ -100,4 +101,14 @@ export async function getVatReportController(req: BusinessRequest, res: Response
     console.error("Get VAT report error:", error);
     return res.status(500).json({ success: false, message: "Failed to retrieve the VAT report" });
   }
+}
+
+/** ?days= (7-365, default 30) is the selling pace window; ?deadDays= (14-365, default 60) is how long unsold stock counts as stuck. */
+export async function getInsightsController(req: BusinessRequest, res: Response) {
+  const num = (v: unknown, min: number, max: number, fallback: number) => {
+    const n = typeof v === "string" && /^\d{1,3}$/.test(v) ? Number(v) : fallback;
+    return Math.min(Math.max(n, min), max);
+  };
+  const data = await getInsights(String(req.businessId), num(req.query.days, 7, 365, 30), num(req.query.deadDays, 14, 365, 60));
+  res.json({ success: true, data });
 }

@@ -1,6 +1,7 @@
 ﻿import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiRequest } from "./api/client";
 import VatReportPanel from "./VatReportPanel";
+import InsightsPanel from "./InsightsPanel";
 import { can } from "./permissions";
 import { useNotify } from "./useNotify";
 import { money } from "./money";
@@ -318,6 +319,9 @@ export default function ReportsWorkspace() {
 
     if (period === "today") {
       start = new Date(end.getFullYear(), end.getMonth(), end.getDate());
+    } else if (period === "yesterday") {
+      end.setDate(end.getDate() - 1);
+      start = new Date(end.getFullYear(), end.getMonth(), end.getDate());
     } else if (period === "week") {
       start.setDate(end.getDate() - 6);
     } else if (period === "month") {
@@ -331,6 +335,15 @@ export default function ReportsWorkspace() {
   }
 
   const [textOpen, setTextOpen] = useState(false);
+  const [lowStock, setLowStock] = useState<{ name: string; unitOfMeasure: string; stockQuantity: number; minimumStock: number }[]>([]);
+  useEffect(() => {
+    if (!textOpen) return;
+    const token = sessionStorage.getItem("pos_token") ?? "";
+    const businessId = sessionStorage.getItem("pos_business_id") ?? "";
+    apiRequest<{ stock: { lowStock: typeof lowStock } | null }>("/dashboard", { token, businessId })
+      .then((r) => setLowStock(r.data?.stock?.lowStock ?? []))
+      .catch(() => setLowStock([]));
+  }, [textOpen]);
   const [copied, setCopied] = useState(false);
 
   // Short plain-text summary of the chosen period, for pasting into WhatsApp (headings use WhatsApp's *bold*).
@@ -339,18 +352,30 @@ export default function ReportsWorkspace() {
     const a = analytics;
     const businessName = sessionStorage.getItem("pos_business_name") || "Sales summary";
     const when = startDate === endDate ? dateLabel(startDate) : `${dateLabel(startDate)} to ${dateLabel(endDate)}`;
-    const lines = [`*${businessName} - sales summary*`, when, ""];
-    lines.push(`Sales: ${money(a.summary.totalSales)} (${a.summary.salesCount} sale${a.summary.salesCount === 1 ? "" : "s"})`);
+    const lines = [`*${businessName} - sales report*`, when, ""];
+    lines.push(`*Sales:* ${money(a.summary.totalSales)} (${a.summary.salesCount} sale${a.summary.salesCount === 1 ? "" : "s"})`);
     if (a.paymentMethods.length) {
       lines.push("", "*Money received*");
       for (const m of a.paymentMethods) lines.push(`- ${m.method.charAt(0).toUpperCase()}${m.method.slice(1)}: ${money(m.amount)}`);
     }
-    if (a.summary.totalExpenses > 0) lines.push("", `Expenses: ${money(a.summary.totalExpenses)}`);
-    if (a.summary.outstandingSales > 0) lines.push(`Unpaid by customers: ${money(a.summary.outstandingSales)}`);
+    lines.push("", "*Profit*", `- Gross profit: ${money(a.summary.grossProfit)}`);
+    if (a.summary.totalExpenses > 0) lines.push(`- Expenses: ${money(a.summary.totalExpenses)}`);
+    lines.push(`- Net profit: ${money(a.summary.netProfit)}`);
+    if (a.debts && (a.debts.collectedInPeriod > 0 || a.debts.newDebtInPeriod > 0)) {
+      lines.push("", "*Credit*");
+      if (a.debts.newDebtInPeriod > 0) lines.push(`- Given on credit: ${money(a.debts.newDebtInPeriod)}`);
+      if (a.debts.collectedInPeriod > 0) lines.push(`- Debts collected: ${money(a.debts.collectedInPeriod)}`);
+    }
+    if (a.summary.outstandingSales > 0) lines.push("", `Unpaid by customers (total): ${money(a.summary.outstandingSales)}`);
     const top = a.bestSellingProducts.slice(0, 5);
     if (top.length) {
       lines.push("", "*Top sellers*");
       for (const p of top) lines.push(`- ${p.productName}: ${p.quantitySold.toLocaleString("en-KE", { maximumFractionDigits: 3 })} sold`);
+    }
+    if (lowStock.length) {
+      lines.push("", "*Running low*");
+      for (const p of lowStock.slice(0, 8)) lines.push(`- ${p.name}: ${p.stockQuantity.toLocaleString("en-KE", { maximumFractionDigits: 3 })} left`);
+      if (lowStock.length > 8) lines.push(`- and ${lowStock.length - 8} more`);
     }
     return lines.join("\n");
   })();
@@ -531,6 +556,7 @@ export default function ReportsWorkspace() {
 
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 18 }}>
           <button className="button-secondary" type="button" onClick={() => setPeriod("today")}>Today</button>
+          <button className="button-secondary" type="button" onClick={() => setPeriod("yesterday")}>Yesterday</button>
           <button className="button-secondary" type="button" onClick={() => setPeriod("week")}>Last 7 days</button>
           <button className="button-secondary" type="button" onClick={() => setPeriod("month")}>This month</button>
           <button className="button-secondary" type="button" onClick={() => setPeriod("year")}>This year</button>
@@ -584,7 +610,7 @@ export default function ReportsWorkspace() {
         </div>
         {textOpen && analytics && (
           <div className="no-print" style={{ display: "grid", gap: 8, margin: "12px 0" }}>
-            <p style={{ margin: 0, color: "#59665d" }}>Summary of the dates chosen above. Pick Today for an end-of-day message. You can edit it before copying.</p>
+            <p style={{ margin: 0, color: "#59665d" }}>Report for the dates chosen above, with profit, credit and what is running low. Pick Today at closing time, or Yesterday in the morning. You can edit it before copying.</p>
             <textarea id="summary-text-box" key={summaryText} defaultValue={summaryText} rows={12} style={{ width: "100%", fontFamily: "inherit", padding: 10, borderRadius: 8, border: "1px solid #cfd8d2" }} />
             <div><button type="button" className="button-secondary" onClick={copySummary}>{copied ? "Copied" : "Copy text"}</button></div>
           </div>
@@ -845,6 +871,7 @@ export default function ReportsWorkspace() {
         </div>
       </article>
 
+      <InsightsPanel />
       <VatReportPanel startDate={startDate} endDate={endDate} />
 
       <article className="panel" style={{ padding: 24 }}>
