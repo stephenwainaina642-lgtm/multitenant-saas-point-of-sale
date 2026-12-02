@@ -17,7 +17,7 @@ Decisions from the owner (30 Nov 2026):
 4. Updates that keep the data (additive migrations only; backup is taken before every update).
 5. Cloud sync (needs design sign-off first, see below).
 
-## Cloud sync - proposed design, NOT approved yet
+## Cloud sync - proposed design, NOT approved yet (full proposal: docs/cloud-sync-design.md)
 Sync touches sales, stock and money, so it needs the owner's approval before any code.
 - Phase A, one-way: the offline shop pushes new and changed records to its cloud business. The cloud copy is for reports and backup. Sales and payments are append-only, so there is nothing to conflict. Safe first version.
 - Phase B, two-way (later): changes made in the cloud reach the shop. Needs conflict rules for products, prices and stock counts (stock must be recomputed from movements, not overwritten).
