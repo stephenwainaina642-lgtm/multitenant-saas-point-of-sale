@@ -436,6 +436,8 @@ export async function voidBusinessSale(
     }
 
     await reverseForVoid(tx, bizId, saleId, BigInt(actor.userId));
+    // Voiding a lay-by that is still open cancels it (stock goes back below, money is refunded as for any void).
+    await tx.$executeRaw`update sales set layby_status = 'cancelled' where id = ${saleId} and layby_status = 'open'`;
 
     // Ingredients this sale took for dishes with a recipe go back exactly as taken (even if the recipe changed since).
     const usage = await tx.saleIngredientUsage.findMany({ where: { saleId }, orderBy: { productId: "asc" } });

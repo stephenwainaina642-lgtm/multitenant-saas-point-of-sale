@@ -69,6 +69,8 @@ export default function PointOfSaleWorkspace() {
   const [loyalty, setLoyalty] = useState<{ enabled: boolean; spendPerPoint: number; pointValue: number } | null>(null);
   const [customerPoints, setCustomerPoints] = useState(0);
   const [redeemInput, setRedeemInput] = useState("");
+  const [layby, setLayby] = useState(false);
+  const [laybyDue, setLaybyDue] = useState("");
   const [moreOpen, setMoreOpen] = useState(false);
   const [customerOpen, setCustomerOpen] = useState(false);
   const payRef = useRef<HTMLFormElement | null>(null);
@@ -457,6 +459,12 @@ export default function PointOfSaleWorkspace() {
       return;
     }
 
+    if (layby) {
+      if (!customerId) { setError("Choose the customer for the lay-by."); return; }
+      if (!(paid > 0 && paid < total)) { setError("A lay-by needs a deposit that is more than zero and less than the total."); return; }
+      if (!navigator.onLine) { setError("Lay-by needs an internet connection. Take it as a normal sale, or wait until you are back online."); return; }
+    }
+
     if (paid < total && !customerId) {
       setError("This sale is not fully paid. Choose the customer who owes the balance (or add them) before completing it.");
       return;
@@ -512,6 +520,7 @@ export default function PointOfSaleWorkspace() {
     const payload = {
       discount: manualDiscount,
       ...(pointsToUse > 0 && { redeemPoints: pointsToUse }),
+      ...(layby && { layby: true, ...(laybyDue && { laybyDueDate: laybyDue }) }),
       tax: vatOn ? 0 : taxValue,
       amountPaid: paid,
       paymentMethod,
@@ -570,6 +579,8 @@ export default function PointOfSaleWorkspace() {
     setStkRequest(null);
     setPspRequest(null);
     setCustomerId("");
+    setLayby(false);
+    setLaybyDue("");
     setAmountPaidManuallyEdited(false);
     searchRef.current?.focus();
   }
@@ -820,6 +831,19 @@ export default function PointOfSaleWorkspace() {
                             const n = Math.floor(Number(event.target.value) || 0);
                             setRedeemInput(event.target.value === "" ? "" : String(Math.min(Math.max(n, 0), cap)));
                           }} />
+                      </label>
+                    )}
+                  </div>
+                )}
+                {customerId && online && (
+                  <div style={{ display: "grid", gap: 4 }}>
+                    <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                      <input type="checkbox" checked={layby} onChange={(e) => setLayby(e.target.checked)} /> Lay-by (hold goods until fully paid)
+                    </label>
+                    {layby && (
+                      <label className="inventory-field">
+                        Pay off by (optional)
+                        <input type="date" value={laybyDue} onChange={(e) => setLaybyDue(e.target.value)} />
                       </label>
                     )}
                   </div>
