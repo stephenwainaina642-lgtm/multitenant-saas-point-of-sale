@@ -446,6 +446,10 @@ model Sale {
   loyaltyEarned    Int      @default(0) @map("loyalty_earned")
   loyaltyRedeemed  Int      @default(0) @map("loyalty_redeemed")
   loyaltyEvents    LoyaltyEvent[]
+  /// Lay-by: 'open' while goods are held for a part-paid customer, then 'collected' or 'cancelled'. Null for ordinary sales.
+  laybyStatus      String?  @map("layby_status") @db.VarChar(20)
+  laybyDueDate     DateTime? @map("layby_due_date") @db.Date
+  laybyCollectedAt DateTime? @map("layby_collected_at") @db.Timestamptz(6)
   idempotencyKey   String?  @map("idempotency_key") @db.VarChar(100)
   notes            String?
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)

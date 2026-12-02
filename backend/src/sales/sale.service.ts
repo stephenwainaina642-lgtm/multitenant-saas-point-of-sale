@@ -50,6 +50,10 @@ type SaleData = {
   pesapalPaymentRequestId?: string;
   /** Loyalty points to spend on this sale (each worth the business's point value off). Needs a customer. */
   redeemPoints?: unknown;
+  /** Lay-by: hold the goods (stock is taken at once) until the customer has paid in full. Needs a customer and a part payment. */
+  layby?: boolean;
+  /** Optional date (YYYY-MM-DD) by which the lay-by should be paid off. */
+  laybyDueDate?: string;
   channel?: string;
   notes?: string;
   /** The till was offline when this was rung up (client clock; bounded). Stock shortfalls are then recorded, not refused. */
@@ -416,6 +420,15 @@ export async function createBusinessSale(
 
       const balanceDue = total - amountPaid;
 
+      if (data.layby) {
+        if (!customer) throw new AppError(400, "A lay-by needs a customer");
+        if (balanceDue <= 0n) throw new AppError(400, "A lay-by must have a balance left to pay");
+        if (amountPaid <= 0n) throw new AppError(400, "Take a deposit to start a lay-by");
+        if (data.laybyDueDate !== undefined && (!/^\d{4}-\d{2}-\d{2}$/.test(data.laybyDueDate) || Number.isNaN(Date.parse(data.laybyDueDate)))) {
+          throw new AppError(400, "Lay-by due date must be a date like 2027-03-31");
+        }
+      }
+
       if (balanceDue > 0n && !customer) {
         throw new AppError(
           400,
@@ -432,7 +445,8 @@ export async function createBusinessSale(
                  updated_at = now()
            WHERE id = ${customer.id}
              AND business_id = ${bizId}
-             AND (credit_limit = 0
+             AND (${data.layby === true}::boolean
+                  OR credit_limit = 0
                   OR balance + ${centsToString(balanceDue)}::numeric <= credit_limit)`;
         if (updated === 0) {
           throw new AppError(
@@ -595,6 +609,10 @@ export async function createBusinessSale(
       for (const f of shortfalls) shortByProduct.set(f.productId, (shortByProduct.get(f.productId) ?? 0) + Number(f.short));
       for (const [productId, short] of shortByProduct) {
         await tx.offlineStockShortfall.create({ data: { businessId: bizId, branchId, productId, saleId: sale.id, quantityShort: short.toFixed(3) } });
+      }
+
+      if (data.layby) {
+        await tx.$executeRaw`update sales set layby_status = 'open', layby_due_date = ${data.laybyDueDate ?? null}::date where id = ${sale.id}`;
       }
 
       let loyaltyResult: { earned: number; redeemed: number; balance: number } | null = null;

@@ -122,6 +122,8 @@ export async function createSaleController(
       pesapalPaymentRequestId,
       offlineSoldAt,
       redeemPoints,
+      layby,
+      laybyDueDate,
       channel,
       notes,
       items,
@@ -175,6 +177,8 @@ export async function createSaleController(
         ...(offlineSoldAt !== undefined && offlineSoldAt !== null && { offlineSoldAt: parseOfflineSoldAt(offlineSoldAt) }),
 
         ...(redeemPoints !== undefined && redeemPoints !== null && { redeemPoints }),
+        ...(layby === true && { layby: true }),
+        ...(laybyDueDate !== undefined && laybyDueDate !== null && laybyDueDate !== "" && { laybyDueDate: String(laybyDueDate) }),
 
         ...(channel !== undefined && channel !== null && {
           channel: String(channel),
