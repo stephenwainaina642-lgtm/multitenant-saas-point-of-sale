@@ -1,6 +1,7 @@
 ﻿import { useEffect, useRef, useState } from "react";
 import { BUSINESS_TYPE_OPTIONS } from "./businessTypes";
 import { apiRequest } from "./api/client";
+import LoyaltyPanel from "./LoyaltyPanel";
 import "./BusinessSettingsWorkspace.css";
 import { TaxRatesPanel } from "./taxRates";
 import { useNotify } from "./useNotify";
@@ -401,6 +402,7 @@ export default function BusinessSettingsWorkspace() {
         )}
       </form>
       {profile.vatRegistered && <TaxRatesPanel />}
+      <LoyaltyPanel canEdit={isOwner} />
     </div>
   );
 }

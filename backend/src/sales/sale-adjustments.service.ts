@@ -1,6 +1,7 @@
 import { addBranchStock, takeBranchStockClamped, takeBranchStockOrFail, untrackedProductIds } from "../branches/branch-stock.js";
 import { applyRecipeCosts, ingredientDemand, loadRecipes } from "../recipes/recipes.js";
 import prisma from "../lib/prisma.js";
+import { reverseForVoid } from "../loyalty/loyalty.js";
 import { requirePublicId, saleIdFromPublic } from "../lib/public-id.js";
 import { AppError } from "../lib/errors.js";
 import {
@@ -433,6 +434,8 @@ export async function voidBusinessSale(
         },
       });
     }
+
+    await reverseForVoid(tx, bizId, saleId, BigInt(actor.userId));
 
     // Ingredients this sale took for dishes with a recipe go back exactly as taken (even if the recipe changed since).
     const usage = await tx.saleIngredientUsage.findMany({ where: { saleId }, orderBy: { productId: "asc" } });

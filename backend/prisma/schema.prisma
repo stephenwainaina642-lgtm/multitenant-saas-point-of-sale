@@ -23,6 +23,11 @@ model Business {
   /// Percent added to a table bill when it is billed (0 = off). Hotels only; see hotel.service.ts.
   serviceChargeRate Decimal @default(0) @map("service_charge_rate") @db.Decimal(5, 2)
   cateringLevyRate  Decimal @default(0) @map("catering_levy_rate") @db.Decimal(5, 2)
+  /// Customer loyalty (see loyalty/loyalty.ts): off until the owner turns it on.
+  loyaltyEnabled        Boolean @default(false) @map("loyalty_enabled")
+  loyaltySpendPerPoint  Decimal @default(100) @map("loyalty_spend_per_point") @db.Decimal(12, 2)
+  loyaltyPointValue     Decimal @default(1) @map("loyalty_point_value") @db.Decimal(12, 2)
+  loyaltyEvents         LoyaltyEvent[]
   currency         String   @default("KES") @db.VarChar(10)
   timezone         String   @default("Africa/Nairobi") @db.VarChar(100)
   isActive         Boolean  @default(true) @map("is_active")
@@ -318,6 +323,8 @@ model Customer {
   taxNumber   String?  @map("tax_number") @db.VarChar(100)
   creditLimit Decimal  @default(0) @map("credit_limit") @db.Decimal(12, 2)
   balance     Decimal  @default(0) @db.Decimal(12, 2)
+  loyaltyPoints Int    @default(0) @map("loyalty_points")
+  loyaltyEvents LoyaltyEvent[]
   notes       String?
   isActive    Boolean  @default(true) @map("is_active")
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -436,6 +443,9 @@ model Sale {
   paymentStatus    String   @default("paid") @map("payment_status") @db.VarChar(50)
   status           String   @default("completed") @db.VarChar(50)
   channel          String   @default("walk_in") @db.VarChar(20)
+  loyaltyEarned    Int      @default(0) @map("loyalty_earned")
+  loyaltyRedeemed  Int      @default(0) @map("loyalty_redeemed")
+  loyaltyEvents    LoyaltyEvent[]
   idempotencyKey   String?  @map("idempotency_key") @db.VarChar(100)
   notes            String?
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -1669,4 +1679,24 @@ model SyncDifference {
 
   @@index([businessId, status])
   @@map("sync_differences")
+}
+
+model LoyaltyEvent {
+  id           BigInt   @id @default(autoincrement())
+  businessId   BigInt   @map("business_id")
+  customerId   BigInt   @map("customer_id")
+  saleId       BigInt?  @map("sale_id")
+  kind         String   @db.VarChar(10)
+  points       Int
+  balanceAfter Int      @map("balance_after")
+  note         String?  @db.VarChar(200)
+  createdBy    BigInt?  @map("created_by")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  sale     Sale?    @relation(fields: [saleId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, customerId, createdAt(sort: Desc)])
+  @@map("loyalty_events")
 }

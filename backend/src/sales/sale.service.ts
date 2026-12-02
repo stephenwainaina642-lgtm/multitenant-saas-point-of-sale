@@ -1,6 +1,7 @@
 import { applyRecipeCosts, ingredientDemand, loadRecipes } from "../recipes/recipes.js";
 import { takeBranchStockClamped, takeBranchStockOrFail, untrackedProductIds } from "../branches/branch-stock.js";
 import prisma from "../lib/prisma.js";
+import { balanceOf, earnPoints, loyaltySettings, parseRedeemPoints, redeemPoints } from "../loyalty/loyalty.js";
 import { requirePublicId } from "../lib/public-id.js";
 import { AppError } from "../lib/errors.js";
 import { checkedPaymentReference, isMpesaClash, MPESA_CLASH_MESSAGE } from "../lib/mpesa.js";
@@ -47,6 +48,8 @@ type SaleData = {
   mpesaPaymentRequestId?: string;
   /** A confirmed (paid) Pesapal request used as this sale's payment. Method must be "pesapal". */
   pesapalPaymentRequestId?: string;
+  /** Loyalty points to spend on this sale (each worth the business's point value off). Needs a customer. */
+  redeemPoints?: unknown;
   channel?: string;
   notes?: string;
   /** The till was offline when this was rung up (client clock; bounded). Stock shortfalls are then recorded, not refused. */
@@ -381,11 +384,18 @@ export async function createBusinessSale(
         }
       }
 
+      // Loyalty: points being spent become a sale-level discount, so every total and tax figure stays consistent.
+      const loyalty = await loyaltySettings(tx, bizId);
+      const pointsToUse = parseRedeemPoints(data.redeemPoints);
+      if (pointsToUse > 0 && !loyalty.enabled) throw new AppError(400, "Loyalty points are not switched on for this business");
+      if (pointsToUse > 0 && !customer) throw new AppError(400, "Choose the customer to use their points");
+      const saleDiscountInput = pointsToUse > 0 ? centsToString(parseMoney(data.discount ?? 0, "Discount") + BigInt(pointsToUse) * loyalty.pointValueCents) : data.discount;
+
       const {
         lines,
         totals: { subtotal, discount, tax, total },
         vat,
-      } = await priceSale(tx, bizId, data.items, data.discount, data.tax, {
+      } = await priceSale(tx, bizId, data.items, saleDiscountInput, data.tax, {
         ...(options.pricesIncludeVat !== undefined && { pricesIncludeVat: options.pricesIncludeVat }),
         ...(options.trustedPrices && { trustedPrices: true }),
       });
@@ -587,7 +597,14 @@ export async function createBusinessSale(
         await tx.offlineStockShortfall.create({ data: { businessId: bizId, branchId, productId, saleId: sale.id, quantityShort: short.toFixed(3) } });
       }
 
-      return { ...formatCreatedSale(sale, customer, false), stockShortfall: shortfalls.length > 0 };
+      let loyaltyResult: { earned: number; redeemed: number; balance: number } | null = null;
+      if (customer && loyalty.enabled) {
+        if (pointsToUse > 0) await redeemPoints(tx, bizId, customer.id, sale.id, pointsToUse, BigInt(salespersonId));
+        const got = await earnPoints(tx, bizId, customer.id, sale.id, amountPaid, loyalty, BigInt(salespersonId));
+        loyaltyResult = { earned: got.earned, redeemed: pointsToUse, balance: await balanceOf(tx, bizId, customer.id) };
+      }
+
+      return { ...formatCreatedSale(sale, customer, false), stockShortfall: shortfalls.length > 0, loyalty: loyaltyResult };
     });
   } catch (error) {
     // Two requests with the same idempotency key raced: return the winner.
