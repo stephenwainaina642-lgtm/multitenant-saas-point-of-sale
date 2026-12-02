@@ -347,6 +347,8 @@ export default function ReportsWorkspace() {
   const [copied, setCopied] = useState(false);
 
   // Short plain-text summary of the chosen period, for pasting into WhatsApp (headings use WhatsApp's *bold*).
+  const [waPhone, setWaPhone] = useState(() => { try { return localStorage.getItem("pos_report_whatsapp") ?? ""; } catch { return ""; } });
+  const [waError, setWaError] = useState("");
   const summaryText = (() => {
     if (!analytics) return "";
     const a = analytics;
@@ -379,6 +381,22 @@ export default function ReportsWorkspace() {
     }
     return lines.join("\n");
   })();
+
+  /** Kenyan numbers: 07xx / 01xx / +254... / 254... all become 254xxxxxxxxx for a wa.me link; null if it does not look like one. */
+  function waNumber(raw: string): string | null {
+    const d = raw.replace(/[^\d]/g, "");
+    const n = d.startsWith("254") ? d : d.startsWith("0") ? `254${d.slice(1)}` : d.length === 9 ? `254${d}` : d;
+    return /^254[17]\d{8}$/.test(n) ? n : null;
+  }
+
+  function openWhatsApp() {
+    const box = document.getElementById("summary-text-box") as HTMLTextAreaElement | null;
+    const n = waNumber(waPhone);
+    if (!n) { setWaError("Enter a Kenyan number such as 0712 345 678."); return; }
+    setWaError("");
+    try { localStorage.setItem("pos_report_whatsapp", waPhone); } catch { /* private window: just do not remember it */ }
+    window.open(`https://wa.me/${n}?text=${encodeURIComponent(box ? box.value : summaryText)}`, "_blank", "noopener");
+  }
 
   async function copySummary() {
     const box = document.getElementById("summary-text-box") as HTMLTextAreaElement | null;
@@ -612,7 +630,12 @@ export default function ReportsWorkspace() {
           <div className="no-print" style={{ display: "grid", gap: 8, margin: "12px 0" }}>
             <p style={{ margin: 0, color: "#59665d" }}>Report for the dates chosen above, with profit, credit and what is running low. Pick Today at closing time, or Yesterday in the morning. You can edit it before copying.</p>
             <textarea id="summary-text-box" key={summaryText} defaultValue={summaryText} rows={12} style={{ width: "100%", fontFamily: "inherit", padding: 10, borderRadius: 8, border: "1px solid #cfd8d2" }} />
-            <div><button type="button" className="button-secondary" onClick={copySummary}>{copied ? "Copied" : "Copy text"}</button></div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+              <button type="button" className="button-secondary" onClick={copySummary}>{copied ? "Copied" : "Copy text"}</button>
+              <input value={waPhone} onChange={(e) => setWaPhone(e.target.value)} inputMode="tel" placeholder="Owner WhatsApp, e.g. 0712 345 678" aria-label="WhatsApp number" style={{ minWidth: 220 }} />
+              <button type="button" className="button-primary" onClick={openWhatsApp}>Send on WhatsApp</button>
+            </div>
+            {waError && <small role="alert" style={{ color: "#b42318" }}>{waError}</small>}
           </div>
         )}
 
