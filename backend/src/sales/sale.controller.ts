@@ -121,6 +121,7 @@ export async function createSaleController(
       mpesaPaymentRequestId,
       pesapalPaymentRequestId,
       offlineSoldAt,
+      redeemPoints,
       channel,
       notes,
       items,
@@ -172,6 +173,8 @@ export async function createSaleController(
         }),
 
         ...(offlineSoldAt !== undefined && offlineSoldAt !== null && { offlineSoldAt: parseOfflineSoldAt(offlineSoldAt) }),
+
+        ...(redeemPoints !== undefined && redeemPoints !== null && { redeemPoints }),
 
         ...(channel !== undefined && channel !== null && {
           channel: String(channel),

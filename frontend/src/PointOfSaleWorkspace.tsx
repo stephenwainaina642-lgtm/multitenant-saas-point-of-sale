@@ -66,6 +66,9 @@ export default function PointOfSaleWorkspace() {
   const [pesapalOn, setPesapalOn] = useState(false);
   const [pspRequest, setPspRequest] = useState<PesapalRequest | null>(null);
   const [notes, setNotes] = useState("");
+  const [loyalty, setLoyalty] = useState<{ enabled: boolean; spendPerPoint: number; pointValue: number } | null>(null);
+  const [customerPoints, setCustomerPoints] = useState(0);
+  const [redeemInput, setRedeemInput] = useState("");
   const [moreOpen, setMoreOpen] = useState(false);
   const [customerOpen, setCustomerOpen] = useState(false);
   const payRef = useRef<HTMLFormElement | null>(null);
@@ -227,7 +230,10 @@ export default function PointOfSaleWorkspace() {
     if (stkRequest?.status === "paid") { setAmountPaidManuallyEdited(true); setAmountPaid(plainAmount(Number(stkRequest.amount))); }
   }, [stkRequest?.status, stkRequest?.amount]);
 
-  const discountValue = Number(discount);
+  const manualDiscount = Number(discount);
+  // Loyalty points being spent count as extra discount on screen; the server applies the same rule when it saves the sale.
+  const pointsToUse = loyalty?.enabled && customerId && online ? Math.max(0, Math.floor(Number(redeemInput) || 0)) : 0;
+  const discountValue = manualDiscount + pointsToUse * (loyalty?.pointValue ?? 0);
   const vatOn = vat?.registered === true;
   // Offline, VAT is worked out here with the same integer maths as the server (see vatMath.ts); online the server's
   // preview is used. The server recalculates when the sale arrives either way.
@@ -267,6 +273,27 @@ export default function PointOfSaleWorkspace() {
         if (saved?.vat) setVat(saved.vat);
       });
   }, []);
+
+  useEffect(() => {
+    const token = sessionStorage.getItem("pos_token") || "";
+    const businessId = sessionStorage.getItem("pos_business_id") || "";
+    apiRequest<{ enabled: boolean; spendPerPoint: number; pointValue: number }>("/loyalty", { token, businessId })
+      .then((r) => setLoyalty(r.data ?? null))
+      .catch(() => setLoyalty(null));
+  }, []);
+
+  useEffect(() => {
+    setRedeemInput("");
+    setCustomerPoints(0);
+    if (!loyalty?.enabled || !customerId || !navigator.onLine) return;
+    const token = sessionStorage.getItem("pos_token") || "";
+    const businessId = sessionStorage.getItem("pos_business_id") || "";
+    let active = true;
+    apiRequest<{ points: number }>(`/loyalty/customers/${customerId}`, { token, businessId })
+      .then((r) => { if (active) setCustomerPoints(r.data?.points ?? 0); })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [customerId, loyalty?.enabled]);
 
   useEffect(() => {
     if (!vatOn) return;
@@ -483,7 +510,8 @@ export default function PointOfSaleWorkspace() {
     // Save on this device first; the server gets it in the background. Nothing here waits on the network,
     // so the till is free for the next customer straight away, even on a slow or dropped connection.
     const payload = {
-      discount: discountValue,
+      discount: manualDiscount,
+      ...(pointsToUse > 0 && { redeemPoints: pointsToUse }),
       tax: vatOn ? 0 : taxValue,
       amountPaid: paid,
       paymentMethod,
@@ -773,6 +801,28 @@ export default function PointOfSaleWorkspace() {
                   </>
                 ) : (
                   <small className="inventory-muted">You do not have permission to choose customers.</small>
+                )}
+                {customerId && loyalty?.enabled && online && (
+                  <div className="pos-loyalty" style={{ display: "grid", gap: 4 }}>
+                    <small>
+                      {customerPoints} point{customerPoints === 1 ? "" : "s"}
+                      {customerPoints > 0 ? ` (worth ${money(customerPoints * loyalty.pointValue)})` : ""}
+                      {" · earns 1 point per "}{money(loyalty.spendPerPoint)} paid
+                    </small>
+                    {customerPoints > 0 && (
+                      <label className="inventory-field">
+                        Use points
+                        <input type="number" inputMode="numeric" min="0" step="1"
+                          max={Math.min(customerPoints, Math.max(0, Math.floor((subtotal - manualDiscount) / loyalty.pointValue)))}
+                          value={redeemInput}
+                          onChange={(event) => {
+                            const cap = Math.min(customerPoints, Math.max(0, Math.floor((subtotal - manualDiscount) / loyalty.pointValue)));
+                            const n = Math.floor(Number(event.target.value) || 0);
+                            setRedeemInput(event.target.value === "" ? "" : String(Math.min(Math.max(n, 0), cap)));
+                          }} />
+                      </label>
+                    )}
+                  </div>
                 )}
                 {customerId && owes && <small className="pos-owed">{money(total - Number(amountPaid))} will be recorded as owed by this customer.</small>}
               </div>
