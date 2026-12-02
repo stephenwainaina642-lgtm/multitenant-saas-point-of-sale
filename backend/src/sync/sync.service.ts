@@ -41,7 +41,8 @@ const ENTITIES: Record<Exclude<EntityName, "staff" | "branchStock">, Entity> = {
     table: "products",
     fields: [f("name", "text", { req: true, max: 255 }), f("sku", "text", { max: 100 }), f("barcode", "text", { max: 100 }), f("description", "text"), f("costPrice", "num", { req: true }), f("sellingPrice", "num", { req: true }), f("wholesalePrice", "num"), f("unitOfMeasure", "text", { req: true, max: 50 }), f("taxClass", "text", { req: true, max: 20 }), f("stockQuantity", "num", { req: true }), f("minimumStock", "num", { req: true }), f("isActive", "bool", { req: true }), f("tracksStock", "bool", { req: true }), f("isAvailable", "bool", { req: true }), f("createdAt", "ts", { req: true }), f("updatedAt", "ts", { req: true })],
     refs: [{ j: "categoryId", c: "category_id", to: "categories" }],
-    mutable: ["category_id", "name", "sku", "barcode", "description", "cost_price", "selling_price", "wholesale_price", "unit_of_measure", "tax_class", "stock_quantity", "minimum_stock", "is_active", "tracks_stock", "is_available", "updated_at"],
+    // stock_quantity is the total of branch_stock (a database rule): it follows the pushed branch stock, never set directly on update.
+    mutable: ["category_id", "name", "sku", "barcode", "description", "cost_price", "selling_price", "wholesale_price", "unit_of_measure", "tax_class", "minimum_stock", "is_active", "tracks_stock", "is_available", "updated_at"],
   },
   customers: {
     table: "customers",
