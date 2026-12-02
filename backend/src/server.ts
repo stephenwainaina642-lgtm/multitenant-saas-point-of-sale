@@ -43,6 +43,7 @@ import taxRoutes from "./tax/tax.routes.js";
 import integrationRoutes from "./modules/integrations/integration.routes.js";
 import employeeRoutes from "./employees/employee.routes.js";
 import localLicenceRoutes from "./licence/local-licence.routes.js";
+import syncRoutes from "./sync/sync.routes.js";
 import localRecoveryRoutes from "./licence/local-recovery.routes.js";
 import { currentLocalStatus, checkInNow, localMayProceed, checkTill } from "./lib/local-licence.js";
 
@@ -74,6 +75,8 @@ app.use(
   })
 );
 app.use(csrfGuard(config.corsOrigins, config.localServer));
+// Shop sync pushes are bigger than normal requests (up to 500 records); only that route may be large.
+app.use("/api/sync", express.json({ limit: "6mb" }));
 app.use(express.json({ limit: "200kb" }));
 
 app.use("/api/auth/login", loginLimiter(config));
@@ -137,6 +140,7 @@ app.use("/api/employees", employeeRoutes);
 app.use("/api/billing", billingRoutes);
 app.use("/api/support", supportRoutes);
 app.use("/api/licences", licencePublicRoutes);
+if (!config.localServer) app.use("/api/sync", syncRoutes); // the cloud receives; a shop server never does
 app.use("/api/platform-callbacks", platformCallbackRoutes);
 app.use("/api/platform-jobs", platformJobRoutes);
 
