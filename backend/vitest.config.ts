@@ -10,5 +10,7 @@ export default defineConfig({
     testTimeout: 30_000,
     hookTimeout: 90_000,
     reporters: ["default"],
+    // Sign-up needs a ticked "I accept" in real use; the many tests that register accounts skip it (tests/api/terms.test.ts covers the rule).
+    env: { REQUIRE_TERMS_ACCEPTANCE: "false" },
   },
 });
