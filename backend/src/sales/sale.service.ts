@@ -205,7 +205,11 @@ export async function getBusinessSaleById(
     throw new Error("Sale not found");
   }
 
+  const [cn] = await prisma.$queryRaw<{ n: string | null; d: Date | null; r: string | null }[]>`
+    select credit_note_number as n, credit_note_date as d, credit_note_reason as r from sales where id = ${sale.id}`;
+
   return {
+    creditNote: cn?.n ? { number: cn.n, date: cn.d, reason: cn.r } : null,
     id: sale.publicId,
     customerId: sale.customer?.publicId ?? null,
     customerName: sale.customer?.name || null,

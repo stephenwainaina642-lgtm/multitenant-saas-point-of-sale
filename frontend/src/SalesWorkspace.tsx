@@ -52,6 +52,7 @@ type SaleDetails = Sale & {
   customerPhone: string | null;
   customerEmail: string | null;
   customerTaxPin?: string | null;
+  creditNote?: { number: string; date: string | null; reason: string | null } | null;
   notes: string | null;
   items: SaleItem[];
   payments: SalePayment[];
@@ -468,9 +469,16 @@ export default function SalesWorkspace() {
             <div className="sale-receipt-print-area">
               <header className="sale-receipt-header">
                 <Letterhead />
-                <h1>SALES RECEIPT</h1>
+                <h1>{selectedSale.creditNote ? "CREDIT NOTE" : "SALES RECEIPT"}</h1>
+                {selectedSale.creditNote && (
+                  <>
+                    <p className="sale-receipt-number">{selectedSale.creditNote.number}</p>
+                    <p>{selectedSale.creditNote.date ? dateText(selectedSale.creditNote.date) : ""}</p>
+                    <p>Cancels receipt {selectedSale.receiptNumber}{selectedSale.creditNote.reason ? `. Reason: ${selectedSale.creditNote.reason}` : ""}</p>
+                  </>
+                )}
                 <p className="sale-receipt-number">
-                  {selectedSale.receiptNumber || `Sale #${selectedSale.id}`}
+                  {selectedSale.creditNote ? "Original receipt: " : ""}{selectedSale.receiptNumber || `Sale #${selectedSale.id}`}
                 </p>
                 <p>{dateText(selectedSale.saleDate || selectedSale.createdAt)}</p>
               </header>
