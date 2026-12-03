@@ -36,6 +36,10 @@ export function startServer(
       REGISTER_RATE_LIMIT_MAX: "100000",
       // The suite registers many throwaway businesses; the invitation tests start their own server with this off.
       OPEN_REGISTRATION: "1",
+      // Lets the eTIMS tests point a business at a stand-in KRA program on localhost.
+      ETIMS_ALLOW_VSCU_URL: "true",
+      // Needed to store KRA communication keys encrypted.
+      INTEGRATIONS_ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
       ...extraEnv,
     },
     stdio: ["ignore", "pipe", "pipe"],

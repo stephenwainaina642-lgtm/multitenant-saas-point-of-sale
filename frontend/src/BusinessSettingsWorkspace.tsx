@@ -2,6 +2,7 @@
 import { BUSINESS_TYPE_OPTIONS } from "./businessTypes";
 import { apiRequest } from "./api/client";
 import LoyaltyPanel from "./LoyaltyPanel";
+import EtimsPanel from "./EtimsPanel";
 import PaperPanel from "./PaperPanel";
 import "./BusinessSettingsWorkspace.css";
 import { TaxRatesPanel } from "./taxRates";
@@ -404,6 +405,7 @@ export default function BusinessSettingsWorkspace() {
       </form>
       {profile.vatRegistered && <TaxRatesPanel />}
       <LoyaltyPanel canEdit={isOwner} />
+      <EtimsPanel canEdit={isOwner} />
       <PaperPanel />
     </div>
   );
