@@ -18,7 +18,7 @@ const { startServer } = require("./runtime");
   console.log("GET / ->", home.status, /<div id="root"/.test(home.text) ? "web app html" : "NOT html");
   const email = "owner@selftest.example";
   const reg = await call("/api/auth/register", { method: "POST", headers: { "content-type": "application/json", "x-auth-mode": "bearer" },
-    body: JSON.stringify({ name: "Owner", email, password: "Selftest-Pass-123", businessName: "Self Test Shop", businessType: "retail" }) });
+    body: JSON.stringify({ name: "Owner", email, password: "Selftest-Pass-123", businessName: "Self Test Shop", businessType: "retail", acceptTerms: true }) });
   console.log("register ->", reg.status);
   await s.stop();
   console.log("stopped 1");

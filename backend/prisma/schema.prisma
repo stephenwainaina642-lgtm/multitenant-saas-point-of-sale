@@ -87,6 +87,8 @@ model User {
   email              String    @unique @db.VarChar(255)
   phone              String?   @db.VarChar(50)
   passwordHash       String    @map("password_hash")
+  termsAcceptedAt    DateTime? @map("terms_accepted_at") @db.Timestamptz(6)
+  termsVersion       String?   @map("terms_version") @db.VarChar(20)
   isActive           Boolean   @default(true) @map("is_active")
   sessionsValidAfter DateTime? @map("sessions_valid_after") @db.Timestamptz(6)
   createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)

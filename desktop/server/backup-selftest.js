@@ -13,7 +13,7 @@ const { verifyBackup } = require("./backup");
     pgExtra: process.argv.includes("--root-ok") ? { createPostgresUser: true } : {} });
   const post = async (p, body) => (await fetch(`http://127.0.0.1:5056${p}`, { method: "POST", headers: { "content-type": "application/json", "x-auth-mode": "bearer" }, body: JSON.stringify(body) })).status;
   const login = (e) => post("/api/auth/login", { email: e, password: "Selftest-Pass-123" });
-  const reg = (n) => post("/api/auth/register", { name: "O", email: `${n}@bk.example`, password: "Selftest-Pass-123", businessName: `Shop ${n}`, businessType: "retail" });
+  const reg = (n) => post("/api/auth/register", { name: "O", email: `${n}@bk.example`, password: "Selftest-Pass-123", businessName: `Shop ${n}`, businessType: "retail", acceptTerms: true });
   const ok = []; const check = (name, cond) => { ok.push(cond); console.log((cond ? "PASS " : "FAIL ") + name); };
 
   check("register one", (await reg("one")) === 201);
