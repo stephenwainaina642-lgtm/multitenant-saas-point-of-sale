@@ -212,7 +212,7 @@ export default function PointOfSaleWorkspace() {
     let refresh: ReturnType<typeof setTimeout> | null = null;
     setSyncedHandler((queued, sale) => {
       if (queued.key === lastKeyRef.current) {
-        setLastReceipt((current) => (current ? { ...current, receiptNumber: sale.receiptNumber } : current));
+        setLastReceipt((current) => (current ? { ...current, receiptNumber: sale.receiptNumber, loyalty: sale.loyalty ?? null } : current));
       }
       if (queued.attempts > 0) notify.success(`Sale ${sale.receiptNumber} saved`);
       if (refresh) clearTimeout(refresh);
