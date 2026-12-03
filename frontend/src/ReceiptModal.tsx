@@ -40,7 +40,7 @@ export default function ReceiptModal({ receipt, onClose }: { receipt: ReceiptDat
             <button type="button" className="sale-detail-close" onClick={onClose}><X size={15} style={{ verticalAlign: -2, marginRight: 4 }} />Close</button>
           </div>
         </div>
-        <div className="sale-receipt-print-area">
+        <div className="sale-receipt-print-area thermal-ok">
           <header className="sale-receipt-header">
             <Letterhead />
             <h1>SALES RECEIPT</h1>

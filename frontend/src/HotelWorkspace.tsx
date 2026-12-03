@@ -352,7 +352,7 @@ export default function HotelWorkspace() {
       {ticket && (
         <div className="sale-detail-overlay" role="dialog" aria-modal="true" aria-label="Kitchen order">
           <div className="sale-detail-dialog" style={{ maxWidth: 380 }}>
-            <div className="sale-receipt-print-area">
+            <div className="sale-receipt-print-area thermal-ok">
               <h2 style={{ margin: 0 }}>KITCHEN ORDER</h2>
               <p><strong>{ticket.table}</strong> · {new Date(ticket.at).toLocaleTimeString("en-KE", { timeStyle: "short" })}</p>
               <ul style={{ listStyle: "none", padding: 0, fontSize: 18 }}>

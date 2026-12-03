@@ -1,5 +1,6 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { installPaperPrinting } from "./paperSize";
 import "./index.css";
 import App from "./App.tsx";
 import AuthGate from "./AuthGate";
@@ -59,6 +60,7 @@ function BusinessApp() {
   );
 }
 
+installPaperPrinting();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <Root />

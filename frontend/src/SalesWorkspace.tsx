@@ -466,7 +466,7 @@ export default function SalesWorkspace() {
               </div>
             )}
 
-            <div className="sale-receipt-print-area">
+            <div className="sale-receipt-print-area thermal-ok">
               <header className="sale-receipt-header">
                 <Letterhead />
                 <h1>{selectedSale.creditNote ? "CREDIT NOTE" : "SALES RECEIPT"}</h1>
