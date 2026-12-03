@@ -165,6 +165,7 @@ export async function getBusinessSaleById(
           name: true,
           phone: true,
           email: true,
+          taxNumber: true,
         },
       },
       salesperson: {
@@ -212,6 +213,7 @@ export async function getBusinessSaleById(
     salespersonName: sale.salesperson?.name || null,
     salespersonEmail: sale.salesperson?.email || null,    customerPhone: sale.customer?.phone || null,
     customerEmail: sale.customer?.email || null,
+    customerTaxPin: sale.customer?.taxNumber || null,
     receiptNumber: sale.receiptNumber,
     saleDate: sale.saleDate,
     subtotal: sale.subtotal,
