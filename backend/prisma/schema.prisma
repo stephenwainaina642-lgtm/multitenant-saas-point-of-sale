@@ -28,6 +28,7 @@ model Business {
   loyaltySpendPerPoint  Decimal @default(100) @map("loyalty_spend_per_point") @db.Decimal(12, 2)
   loyaltyPointValue     Decimal @default(1) @map("loyalty_point_value") @db.Decimal(12, 2)
   loyaltyEvents         LoyaltyEvent[]
+  etimsSettings         EtimsSettings?
   currency         String   @default("KES") @db.VarChar(10)
   timezone         String   @default("Africa/Nairobi") @db.VarChar(100)
   isActive         Boolean  @default(true) @map("is_active")
@@ -267,6 +268,12 @@ model Product {
   tracksStock    Boolean  @default(true) @map("tracks_stock")
   /// false = sold out for now: cannot be added to a table order.
   isAvailable    Boolean  @default(true) @map("is_available")
+  /// KRA eTIMS item registration (see etims/): item code is KE + type + packaging + quantity unit + 7-digit sequence.
+  kraItemClassCode String?  @map("kra_item_class_code") @db.VarChar(10)
+  kraItemCode      String?  @map("kra_item_code") @db.VarChar(20)
+  kraPkgUnit       String?  @map("kra_pkg_unit") @db.VarChar(5)
+  kraQtyUnit       String?  @map("kra_qty_unit") @db.VarChar(5)
+  kraRegisteredAt  DateTime? @map("kra_registered_at") @db.Timestamptz(6)
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
 
@@ -1709,4 +1716,30 @@ model LoyaltyEvent {
 
   @@index([businessId, customerId, createdAt(sort: Desc)])
   @@map("loyalty_events")
+}
+
+model EtimsSettings {
+  businessId    BigInt    @id @map("business_id")
+  enabled       Boolean   @default(false)
+  mode          String    @default("oscu") @db.VarChar(5)
+  environment   String    @default("sandbox") @db.VarChar(10)
+  vscuUrl       String?   @map("vscu_url") @db.VarChar(200)
+  tin           String?   @db.VarChar(11)
+  bhfId         String    @default("00") @map("bhf_id") @db.VarChar(2)
+  deviceSerial  String?   @map("device_serial") @db.VarChar(100)
+  taxMap        Json      @default("{\"standard\":\"B\",\"zero_rated\":\"C\",\"exempt\":\"A\"}") @map("tax_map")
+  cmcKeyEnc     String?   @map("cmc_key_enc")
+  cmcKeyVersion Int?      @map("cmc_key_version")
+  sdcId         String?   @map("sdc_id") @db.VarChar(30)
+  mrcNo         String?   @map("mrc_no") @db.VarChar(30)
+  taxpayerName  String?   @map("taxpayer_name") @db.VarChar(100)
+  activatedAt   DateTime? @map("activated_at") @db.Timestamptz(6)
+  lastError     String?   @map("last_error") @db.VarChar(300)
+  lastCheckedAt DateTime? @map("last_checked_at") @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@map("etims_settings")
 }
