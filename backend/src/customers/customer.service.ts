@@ -36,7 +36,12 @@ function parse(data: CustomerData, partial: boolean) {
   }
   if (data.address !== undefined) out.address = text(data.address, "Address", 1000);
   if (data.notes !== undefined) out.notes = text(data.notes, "Notes", 2000);
-  if (data.taxNumber !== undefined) out.taxNumber = text(data.taxNumber, "Tax number", 100);
+  if (data.taxNumber !== undefined) {
+    // A customer's KRA PIN goes on their receipts and invoices, so a mistyped one is refused (letter, 9 digits, letter).
+    const pin = text(data.taxNumber, "KRA PIN", 100)?.replace(/\s+/g, "").toUpperCase() ?? null;
+    if (pin && !/^[A-Z][0-9]{9}[A-Z]$/.test(pin)) throw new AppError(400, "KRA PIN must be a letter, 9 digits and a letter, like A123456789B");
+    out.taxNumber = pin;
+  }
   if (data.creditLimit !== undefined) {
     const cents = parseMoney(data.creditLimit, "Credit limit");
     if (cents < 0n || cents > MAX_CENTS) throw new AppError(400, "Credit limit is out of range");

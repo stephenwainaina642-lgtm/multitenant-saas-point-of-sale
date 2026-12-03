@@ -37,7 +37,7 @@ type CartItem = {
 
 
 
-type PosCustomer = { id: string; name: string; phone: string | null; creditLimit?: string; balance?: string };
+type PosCustomer = { id: string; name: string; phone: string | null; taxNumber?: string | null; creditLimit?: string; balance?: string };
 
 export default function PointOfSaleWorkspace() {
   const [customers, setCustomers] = useState<PosCustomer[]>([]);
@@ -544,6 +544,7 @@ export default function PointOfSaleWorkspace() {
       date: new Date(),
       customerName: customer?.name ?? null,
       customerPhone: customer?.phone ?? null,
+      customerTaxPin: customer?.taxNumber ?? null,
       servedBy: sessionStorage.getItem("pos_user_name") || null,
       items: cart.map((item) => ({
         name: item.product.name, sku: item.product.sku, quantity: item.quantity, unit: item.product.unitOfMeasure,

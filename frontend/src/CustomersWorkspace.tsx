@@ -14,6 +14,7 @@ type Customer = {
   email: string | null;
   address: string | null;
   notes: string | null;
+  taxNumber?: string | null;
   creditLimit?: string;
   balance?: string;
   isActive: boolean;
@@ -26,6 +27,7 @@ const emptyForm = {
   email: "",
   address: "",
   notes: "",
+  taxNumber: "",
   creditLimit: "0",
 };
 
@@ -109,6 +111,7 @@ export default function CustomersWorkspace() {
       email: customer.email ?? "",
       address: customer.address ?? "",
       notes: customer.notes ?? "",
+      taxNumber: customer.taxNumber ?? "",
       creditLimit: customer.creditLimit ?? "0",
     });
     setError("");
@@ -141,6 +144,7 @@ export default function CustomersWorkspace() {
       email: form.email.trim(),
       address: form.address.trim(),
       notes: form.notes.trim(),
+      taxNumber: form.taxNumber.trim().toUpperCase(),
       creditLimit: form.creditLimit.trim() || "0",
     };
 
@@ -457,6 +461,17 @@ export default function CustomersWorkspace() {
               inputMode="decimal"
               value={form.creditLimit}
               onChange={(event) => updateField("creditLimit", event.target.value)}
+            />
+          </label>
+
+          <label style={labelStyle}>
+            Customer KRA PIN (optional)
+            <input
+              style={{ ...fieldStyle, marginTop: 6 }}
+              value={form.taxNumber}
+              onChange={(event) => updateField("taxNumber", event.target.value.toUpperCase())}
+              maxLength={11}
+              placeholder="A123456789B, printed on their receipts"
             />
           </label>
 

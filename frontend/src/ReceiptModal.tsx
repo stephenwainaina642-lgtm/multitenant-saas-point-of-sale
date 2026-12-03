@@ -8,6 +8,7 @@ export type ReceiptData = {
   date: string | Date;
   customerName: string | null;
   customerPhone?: string | null;
+  customerTaxPin?: string | null;
   servedBy: string | null;
   items: { name: string; sku?: string | null; quantity: number; unit?: string; unitPrice: number; total: number }[];
   subtotal: number;
@@ -48,6 +49,7 @@ export default function ReceiptModal({ receipt, onClose }: { receipt: ReceiptDat
           </header>
           <div className="sale-receipt-customer">
             <div><span>Customer</span><strong>{receipt.customerName || "Walk-in customer"}</strong></div>
+            {receipt.customerTaxPin && <div><span>Customer KRA PIN</span><strong>{receipt.customerTaxPin}</strong></div>}
             {receipt.customerPhone && <div><span>Phone</span><strong>{receipt.customerPhone}</strong></div>}
             {receipt.servedBy && <div><span>Served by</span><strong>{receipt.servedBy}</strong></div>}
           </div>

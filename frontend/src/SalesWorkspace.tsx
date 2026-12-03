@@ -51,6 +51,7 @@ type SalePayment = {
 type SaleDetails = Sale & {
   customerPhone: string | null;
   customerEmail: string | null;
+  customerTaxPin?: string | null;
   notes: string | null;
   items: SaleItem[];
   payments: SalePayment[];
@@ -479,6 +480,12 @@ export default function SalesWorkspace() {
                   <span>Customer</span>
                   <strong>{selectedSale.customerName || "Walk-in customer"}</strong>
                 </div>
+                {selectedSale.customerTaxPin && (
+                  <div>
+                    <span>Customer KRA PIN</span>
+                    <strong>{selectedSale.customerTaxPin}</strong>
+                  </div>
+                )}
                 {selectedSale.customerPhone && (
                   <div>
                     <span>Phone</span>
