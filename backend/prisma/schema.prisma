@@ -450,6 +450,10 @@ model Sale {
   laybyStatus      String?  @map("layby_status") @db.VarChar(20)
   laybyDueDate     DateTime? @map("layby_due_date") @db.Date
   laybyCollectedAt DateTime? @map("layby_collected_at") @db.Timestamptz(6)
+  /// Issued when the sale is voided (a credit note cancels the original receipt).
+  creditNoteNumber String?  @map("credit_note_number") @db.VarChar(30)
+  creditNoteDate   DateTime? @map("credit_note_date") @db.Timestamptz(6)
+  creditNoteReason String?  @map("credit_note_reason") @db.VarChar(500)
   idempotencyKey   String?  @map("idempotency_key") @db.VarChar(100)
   notes            String?
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)

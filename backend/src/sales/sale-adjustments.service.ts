@@ -478,6 +478,16 @@ export async function voidBusinessSale(
       data: { status: "voided", paymentStatus: paid > 0n ? "refunded" : "voided" },
     });
 
+    // The credit note that cancels the original receipt, numbered per business: CN-000001, CN-000002...
+    const [cn] = await tx.$queryRaw<{ n: bigint }[]>`
+      INSERT INTO document_sequences (business_id, kind, next_value)
+      VALUES (${bizId}, 'credit_note', 2)
+      ON CONFLICT (business_id, kind)
+      DO UPDATE SET next_value = document_sequences.next_value + 1
+      RETURNING next_value - 1 AS n`;
+    const creditNoteNumber = `CN-${cn!.n.toString().padStart(6, "0")}`;
+    await tx.$executeRaw`update sales set credit_note_number = ${creditNoteNumber}, credit_note_date = now(), credit_note_reason = ${reason} where id = ${saleId}`;
+
     await tx.auditLog.create({
       data: {
         businessId: bizId,
@@ -500,6 +510,7 @@ export async function voidBusinessSale(
       receiptNumber: updated.receiptNumber,
       status: updated.status,
       paymentStatus: updated.paymentStatus,
+      creditNoteNumber,
       refund: refund
         ? {
             id: refund.id.toString(),
