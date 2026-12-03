@@ -150,6 +150,9 @@ export async function editBusinessSale(
     if (sale.status !== "completed") {
       throw new AppError(409, "Only completed sales can be edited");
     }
+    // KRA rule: once a receipt has been sent to KRA it cannot be changed. Void it (a credit note is issued) and sell again.
+    const [sent] = await tx.$queryRaw<{ n: number }[]>`select 1 as n from etims_receipts where sale_id = ${saleId} and kind = 'NS'`;
+    if (sent) throw new AppError(409, "This sale was sent to KRA and cannot be edited. Void it and make a new sale.");
 
     const before = snapshot(sale);
 
