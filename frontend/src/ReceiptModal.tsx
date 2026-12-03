@@ -20,6 +20,8 @@ export type ReceiptData = {
   paymentMethod?: string;
   paymentReference?: string | null;
   notes?: string | null;
+  /** Loyalty points for this sale; filled in when the server confirms it. */
+  loyalty?: { earned: number; redeemed: number; balance: number } | null;
 };
 
 const methodText = (m?: string) => (m ? m.replace(/[_-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) : "");
@@ -72,6 +74,9 @@ export default function ReceiptModal({ receipt, onClose }: { receipt: ReceiptDat
             <div className="sale-receipt-grand-total"><span>Total</span><strong>{money(receipt.total)}</strong></div>
             <div><span>Amount paid{receipt.paymentMethod ? ` (${methodText(receipt.paymentMethod)})` : ""}</span><strong>{money(receipt.amountPaid)}</strong></div>
             {receipt.paymentReference && <div><span>Reference</span><strong>{receipt.paymentReference}</strong></div>}
+            {receipt.loyalty && (receipt.loyalty.earned > 0 || receipt.loyalty.redeemed > 0) && (
+              <div className="sale-receipt-balance"><span>Loyalty points</span><strong>{receipt.loyalty.redeemed > 0 ? `used ${receipt.loyalty.redeemed}, ` : ""}earned {receipt.loyalty.earned}, balance {receipt.loyalty.balance}</strong></div>
+            )}
             {receipt.balanceDue > 0 && <div className="sale-receipt-balance"><span>Balance due</span><strong>{money(receipt.balanceDue)}</strong></div>}
           </div>
           {receipt.notes && <div className="sale-receipt-notes"><strong>Notes:</strong> {receipt.notes}</div>}

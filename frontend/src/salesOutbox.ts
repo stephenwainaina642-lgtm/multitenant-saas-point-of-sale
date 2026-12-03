@@ -21,7 +21,7 @@ export type QueuedSale = {
 };
 
 const STORE_KEY = "nexa_sales_outbox_v1";
-type SentSale = { id: string; receiptNumber: string };
+type SentSale = { id: string; receiptNumber: string; loyalty?: { earned: number; redeemed: number; balance: number } | null };
 type Listener = () => void;
 
 let cache: QueuedSale[] | null = null;
