@@ -1733,6 +1733,7 @@ model EtimsSettings {
   sdcId         String?   @map("sdc_id") @db.VarChar(30)
   mrcNo         String?   @map("mrc_no") @db.VarChar(30)
   taxpayerName  String?   @map("taxpayer_name") @db.VarChar(100)
+  defaultItemClass String? @map("default_item_class") @db.VarChar(10)
   activatedAt   DateTime? @map("activated_at") @db.Timestamptz(6)
   lastError     String?   @map("last_error") @db.VarChar(300)
   lastCheckedAt DateTime? @map("last_checked_at") @db.Timestamptz(6)
@@ -1742,4 +1743,29 @@ model EtimsSettings {
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
 
   @@map("etims_settings")
+}
+
+/// One KRA-signed document per row: the sale itself (NS) or the credit note that cancels it (NC).
+model EtimsReceipt {
+  id               BigInt    @id @default(autoincrement())
+  businessId       BigInt    @map("business_id")
+  saleId           BigInt    @map("sale_id")
+  kind             String    @db.VarChar(2)
+  invoiceNo        BigInt    @map("invoice_no")
+  status           String    @default("pending") @db.VarChar(10)
+  attempts         Int       @default(0)
+  lastError        String?   @map("last_error") @db.VarChar(300)
+  kraRcptNo        BigInt?   @map("kra_rcpt_no")
+  totalRcptNo      BigInt?   @map("total_rcpt_no")
+  internalData     String?   @map("internal_data") @db.VarChar(60)
+  receiptSignature String?   @map("receipt_signature") @db.VarChar(60)
+  sdcId            String?   @map("sdc_id") @db.VarChar(30)
+  sdcDatetime      DateTime? @map("sdc_datetime") @db.Timestamptz(6)
+  signedAt         DateTime? @map("signed_at") @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([businessId, invoiceNo])
+  @@unique([saleId, kind])
+  @@index([businessId, status])
+  @@map("etims_receipts")
 }

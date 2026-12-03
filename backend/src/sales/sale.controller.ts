@@ -2,6 +2,8 @@ import type { NextFunction } from "express";
 import type { Response } from "express";
 import type { BusinessRequest } from "../auth/business.middleware.js";
 import { AppError } from "../lib/errors.js";
+import prisma from "../lib/prisma.js";
+import { signDocument } from "../etims/signing.js";
 import { editBusinessSale, voidBusinessSale } from "./sale-adjustments.service.js";
 import {
   getBusinessSales,
@@ -351,7 +353,10 @@ export async function voidSaleController(req: BusinessRequest, res: Response, ne
       }
     );
 
-    return res.json({ success: true, message: "Sale voided", data: result });
+    // The credit note that cancels the receipt also goes to KRA (only when eTIMS is on and the sale had been sent).
+    const [row] = await prisma.$queryRaw<{ id: bigint }[]>`select id from sales where public_id = ${String(req.params.id)}::uuid and business_id = ${req.businessId!}`.catch(() => []);
+    const etims = row ? await signDocument(req.businessId!, row.id, "NC") : null;
+    return res.json({ success: true, message: "Sale voided", data: { ...result, etims: etims && etims.status !== "off" ? etims : null } });
   } catch (error) {
     return next(error);
   }
