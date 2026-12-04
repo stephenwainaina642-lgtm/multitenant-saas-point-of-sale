@@ -110,4 +110,32 @@ describe("eTIMS signing of sales and credit notes", () => {
     expect(v.status).toBe(200);
     expect(v.body.data.etims).toBeNull();
   });
+
+  it("tells KRA the remaining stock after a signed sale", async () => {
+    calls.length = 0;
+    await sale(3, 1000);
+    const m = calls.find((c) => c.path.endsWith("saveStockMaster"));
+    expect(m).toBeDefined();
+    const [p] = await query<{ stock_quantity: string; kra_item_code: string }>("select stock_quantity::text, kra_item_code from products where public_id = $1::uuid", [pid]);
+    expect(m!.body).toMatchObject({ itemCd: p.kra_item_code, rsdQty: Number(p.stock_quantity) });
+  });
+
+  it("lets the owner set a product's KRA class, which is re-sent under the same item code", async () => {
+    expect((await put(`/etims/products/${pid}`, t, { itemClassCode: "123" })).status).toBe(400);
+    const [before] = await query<{ kra_item_code: string }>("select kra_item_code from products where public_id = $1::uuid", [pid]);
+    expect((await put(`/etims/products/${pid}`, t, { itemClassCode: "5022110801" })).status).toBe(200);
+    const list = (await get("/etims/products", t)).body.data as { id: string; registered: boolean; itemClassCode: string }[];
+    expect(list.find((x) => x.id === pid)).toMatchObject({ registered: false, itemClassCode: "5022110801" });
+    calls.length = 0;
+    const r = await post("/etims/products/register-all", t, {});
+    expect(r.body.data).toMatchObject({ registered: 1, failed: 0 });
+    const saved = calls.find((c) => c.path.endsWith("saveItems"))!.body;
+    expect(saved).toMatchObject({ itemCd: before.kra_item_code, itemClsCd: "5022110801" });
+    expect(calls.some((c) => c.path.endsWith("saveStockMaster"))).toBe(true);
+  });
+
+  it("validates and stores a default item class", async () => {
+    expect((await put("/etims", t, { defaultItemClass: "abc" })).status).toBe(400);
+    expect((await put("/etims", t, { defaultItemClass: "5059690800", enabled: true })).body.data.defaultItemClass).toBe("5059690800");
+  });
 });

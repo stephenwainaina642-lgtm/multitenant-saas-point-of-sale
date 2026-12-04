@@ -7,7 +7,7 @@ import { callKra, EtimsError, OSCU_BASE, type Call, type Conn } from "./client.j
 type Row = {
   enabled: boolean; mode: "oscu" | "vscu"; environment: "sandbox" | "live"; vscu_url: string | null; tin: string | null; bhf_id: string;
   device_serial: string | null; tax_map: Record<string, string>; cmc_key_enc: string | null; cmc_key_version: number | null; sdc_id: string | null;
-  mrc_no: string | null; taxpayer_name: string | null; activated_at: Date | null; last_error: string | null; last_checked_at: Date | null;
+  default_item_class: string | null; mrc_no: string | null; taxpayer_name: string | null; activated_at: Date | null; last_error: string | null; last_checked_at: Date | null;
 };
 
 const ctx = (businessId: bigint) => ({ businessId, provider: "etims", name: "cmcKey" });
@@ -25,6 +25,7 @@ export function view(r: Row | null) {
     enabled: r?.enabled ?? false, mode: r?.mode ?? "oscu", environment: r?.environment ?? "sandbox", vscuUrl: r?.vscu_url ?? "http://localhost:8088",
     tin: r?.tin ?? "", bhfId: r?.bhf_id ?? "00", deviceSerial: r?.device_serial ?? "",
     taxMap: r?.tax_map ?? { standard: "B", zero_rated: "C", exempt: "A" },
+    defaultItemClass: r?.default_item_class ?? "",
     activated: Boolean(r?.activated_at), activatedAt: r?.activated_at ?? null, taxpayerName: r?.taxpayer_name ?? null, sdcId: r?.sdc_id ?? null,
     lastError: r?.last_error ?? null, lastCheckedAt: r?.last_checked_at ?? null,
     vscuAllowed: vscuAllowed(), keyStorageReady: encryptionReady(),
@@ -58,14 +59,16 @@ export async function saveSettings(businessId: bigint, b: Record<string, unknown
   }
   // Changing who or what we connect to throws away the old activation: the key belongs to that exact device.
   const identityChanged = !cur || cur.mode !== mode || cur.environment !== environment || (cur.tin ?? "") !== tin || cur.bhf_id !== bhfId || (cur.device_serial ?? "") !== serial || (mode === "vscu" && (cur.vscu_url ?? "") !== vscuUrl);
+  const cls = String(b.defaultItemClass ?? cur?.default_item_class ?? "").trim();
+  if (cls && !/^[0-9]{10}$/.test(cls)) throw new AppError(400, "KRA item class codes are 10 digits, like 5059690800");
   const wantEnabled = b.enabled === true;
   if (wantEnabled && (identityChanged || !cur?.activated_at)) throw new AppError(400, "Activate the device with KRA before turning eTIMS on");
   await prisma.$executeRaw`
-    insert into etims_settings (business_id, enabled, mode, environment, vscu_url, tin, bhf_id, device_serial, tax_map)
-    values (${businessId}, false, ${mode}, ${environment}, ${mode === "vscu" ? vscuUrl : null}, ${tin || null}, ${bhfId}, ${serial || null}, ${JSON.stringify(taxMap)}::jsonb)
+    insert into etims_settings (business_id, enabled, mode, environment, vscu_url, tin, bhf_id, device_serial, tax_map, default_item_class)
+    values (${businessId}, false, ${mode}, ${environment}, ${mode === "vscu" ? vscuUrl : null}, ${tin || null}, ${bhfId}, ${serial || null}, ${JSON.stringify(taxMap)}::jsonb, ${cls || null})
     on conflict (business_id) do update set
       mode = excluded.mode, environment = excluded.environment, vscu_url = excluded.vscu_url, tin = excluded.tin, bhf_id = excluded.bhf_id,
-      device_serial = excluded.device_serial, tax_map = excluded.tax_map, updated_at = now(),
+      device_serial = excluded.device_serial, tax_map = excluded.tax_map, default_item_class = excluded.default_item_class, updated_at = now(),
       enabled = ${wantEnabled} and not ${identityChanged},
       cmc_key_enc = case when ${identityChanged} then null else etims_settings.cmc_key_enc end,
       cmc_key_version = case when ${identityChanged} then null else etims_settings.cmc_key_version end,

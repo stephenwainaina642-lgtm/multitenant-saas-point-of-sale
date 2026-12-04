@@ -21,17 +21,20 @@ async function settingsRow(businessId: bigint) {
   return r ?? null;
 }
 
-type ProductRow = { id: bigint; name: string; barcode: string | null; tracks_stock: boolean; selling_price: string; tax_class: string; kra_item_class_code: string | null; kra_item_code: string | null; kra_pkg_unit: string | null; kra_qty_unit: string | null };
+type ProductRow = { id: bigint; name: string; barcode: string | null; tracks_stock: boolean; selling_price: string; tax_class: string; kra_item_class_code: string | null; kra_item_code: string | null; kra_registered_at: Date | null; stock_quantity: string; kra_pkg_unit: string | null; kra_qty_unit: string | null };
 
 /** Tells KRA about a product (once) and remembers the item code KRA now knows it by. Services have no stock. */
 export async function registerProduct(conn: Conn, businessId: bigint, p: ProductRow, row: SettingsRow, label: string): Promise<ProductRow> {
-  if (p.kra_item_code) return p;
+  if (p.kra_item_code && p.kra_registered_at) return p;
   const typeCd = p.tracks_stock ? "2" : "3";
   const pkg = p.kra_pkg_unit ?? "NT";
   const qty = p.kra_qty_unit ?? "U";
-  const [seqRow] = await prisma.$queryRaw<{ n: bigint }[]>`select nextval('kra_item_code_seq') as n`;
-  const n = seqRow!.n;
-  const code = `KE${typeCd}${pkg}${qty}${n.toString().padStart(7, "0")}`;
+  // A product whose class was changed keeps its code and is simply sent again.
+  let code = p.kra_item_code;
+  if (!code) {
+    const [seqRow] = await prisma.$queryRaw<{ n: bigint }[]>`select nextval('kra_item_code_seq') as n`;
+    code = `KE${typeCd}${pkg}${qty}${seqRow!.n.toString().padStart(7, "0")}`;
+  }
   const cls = p.kra_item_class_code ?? row.default_item_class ?? FALLBACK_ITEM_CLASS;
   const price = Number(p.selling_price);
   await callKra(conn, "saveItem", {
@@ -85,7 +88,7 @@ export async function buildSalesBody(businessId: bigint, saleId: bigint, kind: "
   let seq = 0;
   for (let k = 0; k < items.length; k++) {
     const i = items[k]!;
-    const [p] = await prisma.$queryRaw<ProductRow[]>`select id, name, barcode, tracks_stock, selling_price::text, tax_class, kra_item_class_code, kra_item_code, kra_pkg_unit, kra_qty_unit from products where id = ${i.product_id} and business_id = ${businessId}`;
+    const [p] = await prisma.$queryRaw<ProductRow[]>`select id, name, barcode, tracks_stock, selling_price::text, tax_class, kra_item_class_code, kra_item_code, kra_registered_at, stock_quantity::text, kra_pkg_unit, kra_qty_unit from products where id = ${i.product_id} and business_id = ${businessId}`;
     if (!p) throw new AppError(404, "Product not found");
     const label = taxLabel(row.tax_map, sale.vat_registered, i.tax_class ?? p.tax_class, Number(i.tax_rate ?? 0));
     const reg = await registerProduct(conn, businessId, p, row, label);
@@ -123,6 +126,39 @@ export async function buildSalesBody(businessId: bigint, saleId: bigint, kind: "
     receipt: { custTin: sale.customer_pin || null, custMblNo: null, rcptPbctDt: cfm, trdeNm: null, adrs: null, topMsg: null, btmMsg: null, prchrAcptcYn: "N" },
     itemList: lines,
   };
+}
+
+/** Tells KRA how much of each item is left now. Best effort: a failure here never undoes a signed receipt (the full sync button fixes it later). */
+export async function syncStockMaster(conn: Conn, businessId: bigint, itemCodes: string[]): Promise<{ sent: number; failed: number }> {
+  let sent = 0, failed = 0;
+  for (const code of [...new Set(itemCodes)]) {
+    const [p] = await prisma.$queryRaw<{ stock_quantity: string; tracks_stock: boolean }[]>`select stock_quantity::text, tracks_stock from products where business_id = ${businessId} and kra_item_code = ${code}`;
+    if (!p || !p.tracks_stock) continue;
+    try {
+      await callKra(conn, "saveStockMaster", { itemCd: code, rsdQty: Math.max(0, Number(p.stock_quantity)), regrId: "nexaPOS", regrNm: "nexaPOS", modrId: "nexaPOS", modrNm: "nexaPOS" });
+      sent++;
+    } catch { failed++; }
+  }
+  return { sent, failed };
+}
+
+/** Registers every active product KRA does not know yet (and re-sends ones whose class changed), then sends stock levels. */
+export async function registerAllProducts(businessId: bigint, limit = 200) {
+  const row = await settingsRow(businessId);
+  if (!row) throw new AppError(400, "Set up eTIMS first");
+  const conn = await connectionFor(businessId);
+  const [b] = await prisma.$queryRaw<{ vat_registered: boolean }[]>`select vat_registered from businesses where id = ${businessId}`;
+  const todo = await prisma.$queryRaw<ProductRow[]>`
+    select id, name, barcode, tracks_stock, selling_price::text, tax_class, kra_item_class_code, kra_item_code, kra_registered_at, stock_quantity::text, kra_pkg_unit, kra_qty_unit
+      from products where business_id = ${businessId} and is_active and kra_registered_at is null order by id limit ${limit}`;
+  let registered = 0, failed = 0, firstError: string | null = null;
+  for (const p of todo) {
+    try { await registerProduct(conn, businessId, p, row, taxLabel(row.tax_map, b?.vat_registered ?? false, p.tax_class, p.tax_class === "standard" ? 16 : 0)); registered++; }
+    catch (e) { failed++; firstError ??= `${p.name}: ${e instanceof Error ? e.message : "failed"}`; }
+  }
+  const codes = await prisma.$queryRaw<{ kra_item_code: string }[]>`select kra_item_code from products where business_id = ${businessId} and is_active and tracks_stock and kra_registered_at is not null`;
+  const stock = await syncStockMaster(conn, businessId, codes.map((c) => c.kra_item_code));
+  return { registered, failed, firstError, stockSent: stock.sent, stockFailed: stock.failed };
 }
 
 /** Parses KRA's yyyyMMddHHmmss (Nairobi time) into a Date. */
@@ -179,6 +215,7 @@ export async function signDocument(businessId: bigint, saleId: bigint, kind: "NS
         internal_data = ${String(d.intrlData ?? "").slice(0, 60) || null}, receipt_signature = ${sign.slice(0, 60)}, sdc_id = ${String(d.sdcId ?? "").slice(0, 30) || null},
         sdc_datetime = ${parseKraStamp(d.sdcDateTime)}
       where id = ${rec.id}`;
+    await syncStockMaster(conn, businessId, (body.itemList as { itemCd: string }[]).map((l) => l.itemCd));
     return { status: "signed" };
   } catch (e) {
     const msg = (e instanceof Error ? e.message : "Could not sign").slice(0, 300);
