@@ -1762,10 +1762,27 @@ model EtimsReceipt {
   sdcId            String?   @map("sdc_id") @db.VarChar(30)
   sdcDatetime      DateTime? @map("sdc_datetime") @db.Timestamptz(6)
   signedAt         DateTime? @map("signed_at") @db.Timestamptz(6)
+  /// Money and counts of this document in cents, kept for X / Z / PLU reports.
+  figures          Json?
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@unique([businessId, invoiceNo])
   @@unique([saleId, kind])
   @@index([businessId, status])
   @@map("etims_receipts")
+}
+
+/// A closed day (or period) of KRA-signed sales. Z reports are numbered per business and never change.
+model EtimsZReport {
+  id          BigInt   @id @default(autoincrement())
+  businessId  BigInt   @map("business_id")
+  zNo         Int      @map("z_no")
+  periodStart DateTime @map("period_start") @db.Timestamptz(6)
+  periodEnd   DateTime @map("period_end") @db.Timestamptz(6)
+  data        Json
+  createdBy   BigInt?  @map("created_by")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([businessId, zNo])
+  @@map("etims_z_reports")
 }

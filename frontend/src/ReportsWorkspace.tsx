@@ -1,4 +1,5 @@
-﻿import { useCallback, useEffect, useMemo, useState } from "react";
+﻿import EtimsReports from "./EtimsReports";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiRequest } from "./api/client";
 import VatReportPanel from "./VatReportPanel";
 import InsightsPanel from "./InsightsPanel";
@@ -1080,6 +1081,7 @@ export default function ReportsWorkspace() {
           </table>
         </div>
       </article>
+      <EtimsReports />
     </section>
   );
 }
