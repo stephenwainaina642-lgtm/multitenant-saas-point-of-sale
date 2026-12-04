@@ -9,7 +9,7 @@ type Sub = {
   daysLeft: number | null; maxBranches: number | null; maxEmployees: number | null;
 };
 type Pay = { id: string; businessName: string; planName: string | null; amount: number; method: string; reference: string | null; status: string; paidAt: string; periodFrom: string | null; periodTo: string | null; receiptNo: string | null };
-type Summary = ({ legacy: true } | { legacy: false; subscription: Sub; usage: { employees: number; branches: number }; payments: Pay[] }) & { mpesaAvailable?: boolean };
+type Summary = ({ legacy: true } | { legacy: false; subscription: Sub; usage: { employees: number; branches: number }; payments: Pay[] }) & { mpesaAvailable?: boolean; pesapalAvailable?: boolean };
 
 const day = (v: string | null) => (v ? new Date(v).toLocaleDateString("en-KE", { day: "2-digit", month: "short", year: "numeric" }) : "no end date");
 const LABEL: Record<string, string> = { trial: "Free trial", pending_payment: "Waiting for first payment", active: "Active", grace: "Grace period", suspended: "Suspended", cancelled: "Cancelled", expired: "Expired", past_due: "Past due" };
@@ -74,6 +74,56 @@ function MpesaPay({ sub }: { sub: Sub }) {
   );
 }
 
+/** Pay the subscription by card or mobile money on Pesapal's own page. The server decides the amount and confirms the payment with Pesapal. */
+function PesapalPay({ sub }: { sub: Sub }) {
+  const [periods, setPeriods] = useState(1);
+  const [st, setSt] = useState<PayState & { url?: string }>({ phase: "idle", message: "" });
+  const timer = useRef<number | null>(null);
+  useEffect(() => () => { if (timer.current) window.clearTimeout(timer.current); }, []);
+
+  function poll(id: string, started: number) {
+    timer.current = window.setTimeout(async () => {
+      try {
+        const r = await apiRequest<{ status: string; message: string | null; redirectUrl: string | null }>(`/billing/pesapal/${id}`, authOpts());
+        const status = r.data?.status;
+        if (status === "paid") { setSt({ phase: "paid", message: "Payment received. Thank you! Your subscription is updated." }); window.setTimeout(() => window.location.reload(), 2500); return; }
+        if (status === "failed") { setSt({ phase: "failed", message: `${r.data?.message ?? "The payment was not completed."} You were not charged. You can try again.` }); return; }
+        if (status === "review") { setSt({ phase: "review", message: "We could not confirm this payment automatically. If money left your account, send the payment message to nexaPOS and we will credit it." }); return; }
+      } catch { /* a network blip: keep waiting */ }
+      if (Date.now() - started > 30 * 60_000) { setSt({ phase: "review", message: "We have not heard back from Pesapal yet. If money left your account, send the payment message to nexaPOS and we will credit it." }); return; }
+      poll(id, started);
+    }, 5000);
+  }
+  async function start() {
+    setSt({ phase: "sending", message: "" });
+    try {
+      const r = await apiRequest<{ id: string; redirectUrl: string }>("/billing/pesapal", { ...authOpts(), method: "POST", body: { periods } });
+      const url = r.data?.redirectUrl;
+      setSt({ phase: "waiting", message: "Finish paying on the Pesapal page. This screen updates by itself when the payment is confirmed.", url });
+      if (url) window.open(url, "_blank", "noopener");
+      if (r.data) poll(r.data.id, Date.now());
+    } catch (err) { setSt({ phase: "failed", message: err instanceof Error ? err.message : "Could not start the payment." }); }
+  }
+  const busy = st.phase === "sending" || st.phase === "waiting";
+  return (
+    <div style={{ display: "grid", gap: 8, borderTop: "1px solid #e8eee9", paddingTop: 10 }}>
+      <strong style={{ fontSize: 14 }}>Pay by card or mobile money (Pesapal)</strong>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "end" }}>
+        {sub.billingCycle !== "one_time" && (
+          <label style={{ display: "grid", gap: 4, fontSize: 12, color: "#52625a" }}>{sub.billingCycle === "annual" ? "Years" : "Months"} to pay
+            <select value={periods} onChange={(e) => setPeriods(Number(e.target.value))} disabled={busy} style={{ padding: "9px 11px", border: "1px solid #cfd9d2", borderRadius: 8, fontSize: 14 }}>
+              {[1, 2, 3, 6, 12].map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+        )}
+        <button type="button" onClick={start} disabled={busy} style={{ padding: "9px 14px", border: 0, borderRadius: 8, background: "#176b4d", color: "#fff", fontWeight: 700, cursor: busy ? "default" : "pointer" }}>{st.phase === "sending" ? "Opening…" : st.phase === "waiting" ? "Waiting for payment…" : "Pay with Pesapal"}</button>
+        {st.phase === "waiting" && st.url && <a href={st.url} target="_blank" rel="noreferrer" style={{ fontSize: 13 }}>Open the Pesapal page again</a>}
+      </div>
+      {st.message && <div role="status" style={{ fontSize: 13, color: st.phase === "paid" ? "#176b4d" : st.phase === "waiting" ? "#52625a" : "#8d2e1f" }}>{st.message}</div>}
+    </div>
+  );
+}
+
 function useSummary(): Summary | null {
   const [s, setS] = useState<Summary | null>(null);
   useEffect(() => {
@@ -131,7 +181,8 @@ export function SubscriptionPanel() {
       <div style={{ fontSize: 14 }}>{money(sub.agreedPrice)} {sub.billingCycle === "one_time" ? "one-time licence" : sub.billingCycle === "annual" ? "per year" : "per month"} · {sub.currentPeriodEnd ? <>paid until <strong>{day(sub.currentPeriodEnd)}</strong></> : sub.status === "pending_payment" ? <strong>not paid yet</strong> : <strong>no renewal date</strong>}{sub.daysLeft != null && sub.daysLeft >= 0 ? ` (${sub.daysLeft} days left)` : ""}</div>
       <div style={{ fontSize: 14, color: "#52625a" }}>Staff: {usage.employees} of {limit(sub.maxEmployees)} · Branches: {usage.branches} of {limit(sub.maxBranches)}</div>
       {s.mpesaAvailable && sub.agreedPrice > 0 && Number.isInteger(sub.agreedPrice) && <MpesaPay sub={sub} />}
-      <div style={{ fontSize: 13, color: "#52625a" }}>{s.mpesaAvailable ? "You can also pay nexaPOS directly and send us the payment reference. " : "To renew or change your plan, pay nexaPOS and send the payment reference. "}Your subscription is extended once the payment is confirmed.</div>
+      {s.pesapalAvailable && sub.agreedPrice > 0 && <PesapalPay sub={sub} />}
+      <div style={{ fontSize: 13, color: "#52625a" }}>{s.mpesaAvailable || s.pesapalAvailable ? "You can also pay nexaPOS directly and send us the payment reference. " : "To renew or change your plan, pay nexaPOS and send the payment reference. "}Your subscription is extended once the payment is confirmed.</div>
       {payments.length > 0 && (
         <div>
           <strong style={{ fontSize: 13 }}>Receipts</strong>

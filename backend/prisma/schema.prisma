@@ -1786,3 +1786,27 @@ model EtimsZReport {
   @@unique([businessId, zNo])
   @@map("etims_z_reports")
 }
+
+/// One Pesapal checkout started by a business owner to pay their nexaPOS subscription (nexaPOS's own Pesapal account).
+model PlatformPesapalRequest {
+  id                BigInt    @id @default(autoincrement())
+  publicId          String    @unique @default(dbgenerated("gen_random_uuid()")) @map("public_id") @db.Uuid
+  businessId        BigInt    @map("business_id")
+  paymentId         BigInt    @map("payment_id")
+  userId            BigInt?   @map("user_id")
+  amount            Decimal   @db.Decimal(12, 2)
+  status            String    @default("initiated") @db.VarChar(12)
+  merchantReference String    @unique @map("merchant_reference") @db.VarChar(50)
+  orderTrackingId   String?   @map("order_tracking_id") @db.VarChar(100)
+  redirectUrl       String?   @map("redirect_url") @db.VarChar(500)
+  confirmationCode  String?   @map("confirmation_code") @db.VarChar(60)
+  paidAmount        Decimal?  @map("paid_amount") @db.Decimal(12, 2)
+  payMethod         String?   @map("pay_method") @db.VarChar(60)
+  resultDesc        String?   @map("result_desc") @db.VarChar(200)
+  lastCheckedAt     DateTime? @map("last_checked_at") @db.Timestamptz(6)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@index([businessId, createdAt(sort: Desc)])
+  @@map("platform_pesapal_requests")
+}
