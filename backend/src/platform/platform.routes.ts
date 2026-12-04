@@ -6,6 +6,7 @@ import { createInvite, listInvites, revokeInvite } from "./invites.js";
 import * as quotes from "./quotes.js";
 import * as billing from "./billing.js";
 import { platformMpesaStatus } from "./platform-mpesa.js";
+import { platformPesapalStatus } from "./platform-pesapal.js";
 import * as jobs from "./jobs.js";
 import * as revenue from "./revenue.js";
 import * as ops from "./operations.js";
@@ -120,7 +121,7 @@ router.post("/licences/:id/rebind", wrap(async (req, res) => ok(res, await licen
 router.get("/automation", wrap(async (_req, res) => ok(res, await jobs.automationOverview(jobDeps()))));
 router.post("/jobs/run", wrap(async (_req, res) => { const r = await jobs.runJobs("manual", jobDeps()); ok(res, { status: r.status, summary: r.summary, error: r.error }); }));
 router.put("/templates/:kind", wrap(async (req, res) => ok(res, await jobs.saveTemplate(req.admin!.id, String(req.params.kind), req.body ?? {}))));
-router.get("/payments-config", wrap(async (_req, res) => ok(res, platformMpesaStatus())));
+router.get("/payments-config", wrap(async (_req, res) => ok(res, { ...platformMpesaStatus(), pesapal: platformPesapalStatus() })));
 router.get("/subscriptions", wrap(async (_req, res) => ok(res, await billing.listSubscriptions())));
 router.get("/businesses/:id/subscription", wrap(async (req, res) => ok(res, await billing.subscriptionDetail(idParam(req)))));
 router.post("/businesses/:id/subscription", wrap(async (req, res) => ok(res, await billing.assignPlan(req.admin!.id, idParam(req), req.body ?? {}))));
