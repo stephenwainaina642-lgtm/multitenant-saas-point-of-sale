@@ -13,7 +13,7 @@ const when = (d: string | null) => (d ? new Date(d).toLocaleString("en-KE", { ti
 const today = () => new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
 const Row = ({ a, b }: { a: string; b: string }) => <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span>{a}</span><strong>{b}</strong></div>;
 
-/** KRA X, Z and PLU reports for businesses using eTIMS. Shown on the Reports page once eTIMS is on (or a Z report exists). */
+/** KRA X, Z and PLU reports for businesses using eTIMS. Shown on the Reports page once the business has the KRA eTIMS module. */
 export default function EtimsReports() {
   const token = sessionStorage.getItem("pos_token") || "";
   const businessId = sessionStorage.getItem("pos_business_id") || "";
@@ -29,7 +29,7 @@ export default function EtimsReports() {
   const opts = { token, businessId };
   const loadZ = useCallback(() => apiRequest<ZRow[]>("/etims/reports/z", opts).then((r) => setZs(r.data ?? [])).catch(() => undefined), [token, businessId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    apiRequest<Rep>("/etims/reports/x", opts).then((r) => { if (r.data?.etimsEnabled || r.data?.sinceZ) setShow(true); void loadZ(); }).catch(() => setShow(false));
+    apiRequest<Rep>("/etims/reports/x", opts).then((r) => { if (r.data) setShow(true); // the server only answers when the business has the KRA eTIMS module void loadZ(); }).catch(() => setShow(false));
   }, [token, businessId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function run<T>(fn: () => Promise<T>) { setBusy(true); setErr(""); try { return await fn(); } catch (e) { setErr(e instanceof Error ? e.message : "Something went wrong."); } finally { setBusy(false); } }
