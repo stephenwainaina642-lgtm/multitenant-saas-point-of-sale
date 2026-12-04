@@ -5,6 +5,7 @@ import "./index.css";
 import App from "./App.tsx";
 import AuthGate from "./AuthGate";
 import PlatformAdmin from "./PlatformAdmin";
+import { LegalPage } from "./legal";
 import StaffInvite, { staffTokenFromHash } from "./StaffInvite";
 import AppToaster from "./AppToaster";
 import "./receipt-premium.css";
@@ -28,16 +29,17 @@ function Root() {
   // Typing /#platform (or opening a staff link) in a tab that is already open only changes the hash; reload so the right screen shows.
   useEffect(() => {
     const shown = window.location.hash.startsWith("#platform");
+    const legalShown = /^#(terms|privacy)$/.test(window.location.hash);
     const onHash = () => {
       const now = window.location.hash;
-      if (now.startsWith("#platform") !== shown || /^#staff=/.test(now)) window.location.reload();
+      if (now.startsWith("#platform") !== shown || /^#(terms|privacy)$/.test(now) !== legalShown || /^#staff=/.test(now)) window.location.reload();
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
   return (
     <>
-      {window.location.hash.startsWith("#platform") ? <PlatformAdmin /> : staffToken ? <StaffInvite token={staffToken} /> : <BusinessApp />}
+      {window.location.hash === "#terms" ? <LegalPage kind="terms" /> : window.location.hash === "#privacy" ? <LegalPage kind="privacy" /> : window.location.hash.startsWith("#platform") ? <PlatformAdmin /> : staffToken ? <StaffInvite token={staffToken} /> : <BusinessApp />}
       <AppToaster />
     </>
   );

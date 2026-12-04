@@ -38,6 +38,8 @@ export function startServer(
       OPEN_REGISTRATION: "1",
       // Lets the eTIMS tests point a business at a stand-in KRA program on localhost.
       ETIMS_ALLOW_VSCU_URL: "true",
+      // Sign-up needs a ticked "I accept" in real use; the many tests that register accounts skip it (tests/api/terms.test.ts covers the rule).
+      REQUIRE_TERMS_ACCEPTANCE: "false",
       // Needed to store KRA communication keys encrypted.
       INTEGRATIONS_ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
       ...extraEnv,

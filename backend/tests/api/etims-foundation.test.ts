@@ -14,6 +14,7 @@ describe("eTIMS connection settings", () => {
   beforeAll(async () => {
     await resetData();
     t = await registerTenant("Tax Shop");
+    await query("update businesses set modules = modules || '{etims}'::text[] where id = $1", [t.businessId]);
     server = http.createServer((req, res) => {
       let raw = "";
       req.on("data", (c) => (raw += c));
@@ -82,6 +83,7 @@ describe("eTIMS connection settings", () => {
 
   it("is limited to people who may manage settings and never leaks across businesses", async () => {
     const other = await registerTenant("Other Shop");
+    await query("update businesses set modules = modules || '{etims}'::text[] where id = $1", [other.businessId]);
     expect((await get("/etims", other)).body.data.tin).toBe("");
     const [row] = await query<{ n: string }>("select count(*)::text as n from etims_settings");
     expect(Number(row.n)).toBe(1);

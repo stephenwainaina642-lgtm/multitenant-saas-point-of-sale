@@ -16,6 +16,7 @@ describe("eTIMS signing of sales and credit notes", () => {
   beforeAll(async () => {
     await resetData();
     t = await registerTenant("Signed Shop");
+    await query("update businesses set modules = modules || '{etims}'::text[] where id = $1", [t.businessId]);
     await query("update businesses set vat_registered = true, vat_rate = 16, prices_include_vat = false where id = $1", [t.businessId]);
     pid = (await createProduct(t, { name: "Soap", costPrice: 400, sellingPrice: 1000, stockQuantity: 100 })).id;
     server = http.createServer((req, res) => {

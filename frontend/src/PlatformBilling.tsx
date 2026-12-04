@@ -25,7 +25,7 @@ type Detail = {
   history: { at: string; event: string; from: string | null; to: string | null; details: Record<string, unknown> | null }[];
 };
 
-const MODULES: Record<string, string> = { tables: "Tables & orders", rooms: "Rooms & stays", purchasing: "Suppliers & purchases", documents: "Quotations & invoices" };
+const MODULES: Record<string, string> = { tables: "Tables & orders", rooms: "Rooms & stays", purchasing: "Suppliers & purchases", documents: "Quotations & invoices", layby: "Lay-by", loyalty: "Loyalty points", etims: "KRA eTIMS" };
 const STATUS_LABEL: Record<string, string> = { trial: "Free trial", pending_payment: "Waiting for first payment", active: "Active", past_due: "Past due", grace: "Grace period", suspended: "Suspended", cancelled: "Cancelled", expired: "Expired" };
 const STATUS_COLOR: Record<string, [string, string]> = {
   trial: ["#e5eefb", "#1d4f91"], pending_payment: ["#fff3d6", "#8a5a00"], active: ["#e3f4e9", "#176b4d"], past_due: ["#fff3d6", "#8a5a00"], grace: ["#fff3d6", "#8a5a00"],

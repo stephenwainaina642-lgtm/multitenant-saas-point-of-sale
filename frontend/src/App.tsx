@@ -20,6 +20,8 @@ import MpesaStatementWorkspace from "./MpesaStatementWorkspace";
 import HotelWorkspace from "./HotelWorkspace";
 import RoomsWorkspace from "./RoomsWorkspace";
 import BusinessSettingsWorkspace from "./BusinessSettingsWorkspace";
+import PaperPanel from "./PaperPanel";
+import { LegalLinks } from "./legal";
 import IntegrationsWorkspace from "./IntegrationsWorkspace";
 import ChangePasswordPanel from "./ChangePasswordPanel";
 import OfflineSigninPanel from "./OfflineSigninPanel";
@@ -31,7 +33,7 @@ import { forgetOfflineUser, removeEntry, syncOfflineSignin } from "./offlineSign
 import EmployeesWorkspace from "./EmployeesWorkspace";
 import { ApiError, apiRequest } from "./api/client";
 import { notify } from "./toast";
-import { AlertTriangle, Bell, Radio, UtensilsCrossed, BedDouble, BarChart3, Banknote, Boxes, Clock, FileSpreadsheet, FileText, LayoutDashboard, Package, Receipt, Settings, ShoppingBag, ShoppingCart, Store, Truck, UserCog, Users, Wallet, ClipboardList, PackageCheck } from "lucide-react";
+import { AlertTriangle, Bell, Radio, UtensilsCrossed, BedDouble, BarChart3, Banknote, Boxes, Clock, FileSpreadsheet, FileText, LayoutDashboard, Package, Receipt, Settings, ShoppingBag, ShoppingCart, Store, Truck, UserCog, Users, Wallet, ClipboardList, PackageCheck, KeyRound } from "lucide-react";
 import { can, isBusinessOwner, storePermissions } from "./permissions";
 import { hasModule, storeModules } from "./modules";
 import SyncBadge from "./SyncBadge";
@@ -60,6 +62,7 @@ const navigationPermissions: Record<string, string[]> = {
   Rooms: ["hotel.stays"],
   Shifts: ["shifts.use", "shifts.view_all"],
   Branches: ["branches.manage", "branches.all", "stock.transfer"],
+  Settings: ["settings.manage"],
 };
 
 /** Menu items only the owner sees, whatever the permissions of other roles. */
@@ -73,6 +76,7 @@ const navigationModules: Record<string, string> = {
   Purchases: "purchasing",
   Quotations: "documents",
   Invoices: "documents",
+  "Lay-by": "layby",
 };
 
 const navigation = [
@@ -96,6 +100,8 @@ const navigation = [
   { name: "M-PESA Statement", icon: <Radio size={18} strokeWidth={1.9} /> },
   { name: "Reports", icon: <BarChart3 size={18} strokeWidth={1.9} /> },
   { name: "Settings", icon: <Settings size={18} strokeWidth={1.9} /> },
+  // For team members who cannot open Settings: their own password, sign-in and receipt paper.
+  { name: "My account", icon: <KeyRound size={18} strokeWidth={1.9} /> },
 ];
 
 type DashboardData = {
@@ -281,7 +287,7 @@ function App() {
 
         <div className="nav-label">Main menu</div>
         <nav className="navigation">
-          {navigation.filter((item) => (!ownerOnlyPages.has(item.name) || isBusinessOwner()) && (!navigationModules[item.name] || hasModule(navigationModules[item.name]!)) && (!navigationPermissions[item.name] || can(...navigationPermissions[item.name]!))).map((item) => (
+          {navigation.filter((item) => (item.name !== "My account" || !can("settings.manage")) && (!ownerOnlyPages.has(item.name) || isBusinessOwner()) && (!navigationModules[item.name] || hasModule(navigationModules[item.name]!)) && (!navigationPermissions[item.name] || can(...navigationPermissions[item.name]!))).map((item) => (
             <button
               key={item.name}
               className={`nav-item ${activePage === item.name ? "active" : ""}`}
@@ -395,7 +401,14 @@ function App() {
             <div className="settings-workspace"><MpesaStatementWorkspace /></div>
           ) : activePage === "Reports" ? (
             <ReportsWorkspace />
-          ) : activePage === "Settings" ? (
+          ) : activePage === "My account" ? (
+            <div className="settings-workspace">
+              <PaperPanel />
+              <ChangePasswordPanel />
+              <OfflineSigninPanel />
+              <p style={{ fontSize: 13 }}><LegalLinks />.</p>
+            </div>
+          ) : activePage === "Settings" && can("settings.manage") ? (
             <>
               <BusinessSettingsWorkspace />
               <div className="settings-workspace"><IntegrationsWorkspace /></div>
@@ -406,6 +419,7 @@ function App() {
               <SupportPanel />
               <ChangePasswordPanel />
               <OfflineSigninPanel />
+              <p style={{ fontSize: 13, padding: "0 4px 24px" }}><LegalLinks />.</p>
             </>
           ) : (
             <>

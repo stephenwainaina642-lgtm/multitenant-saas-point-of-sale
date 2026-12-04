@@ -28,9 +28,9 @@ describe("packages: retail shop and hotel", () => {
   }, 60_000);
 
   it("a new business starts with the package that fits its type", async () => {
-    expect(await ctx(shop)).toMatchObject({ package: "retail", modules: ["purchasing", "documents"] });
-    expect(await ctx(hotel)).toMatchObject({ package: "hotel", modules: ["tables", "rooms", "purchasing", "documents"] });
-    expect(await ctx(cafe)).toMatchObject({ package: "hotel", modules: ["tables", "purchasing", "documents"] }); // restaurant: no rooms
+    expect(await ctx(shop)).toMatchObject({ package: "retail", modules: ["purchasing", "documents", "layby", "loyalty"] });
+    expect(await ctx(hotel)).toMatchObject({ package: "hotel", modules: ["tables", "rooms", "purchasing", "documents", "loyalty"] });
+    expect(await ctx(cafe)).toMatchObject({ package: "hotel", modules: ["tables", "purchasing", "documents", "loyalty"] }); // restaurant: no rooms
   });
 
   it("a retail shop cannot reach hotel features at all (the server refuses, not just the menu)", async () => {
@@ -78,10 +78,10 @@ describe("packages: retail shop and hotel", () => {
     const o = (await padmin("GET", "/overview")).body.data.businesses as any[];
     const row = o.find((b) => b.id === bizId);
     expect(row.package).toBe("retail");
-    expect(row.modules).toEqual(["purchasing", "documents"]);
+    expect(row.modules).toEqual(["purchasing", "documents", "layby", "loyalty"]);
     const info = (await padmin("GET", "/packages")).body.data;
     expect(Object.keys(info.packages)).toEqual(["retail", "hotel"]);
-    expect(Object.keys(info.modules)).toEqual(["tables", "rooms", "purchasing", "documents"]);
+    expect(Object.keys(info.modules)).toEqual(["tables", "rooms", "purchasing", "documents", "layby", "loyalty", "etims"]);
   });
 
   it("switching a shop to the hotel package opens the hotel features at once, and is recorded with a reason", async () => {
@@ -90,7 +90,7 @@ describe("packages: retail shop and hotel", () => {
     expect((await padmin("POST", `/businesses/${bizId}/package`, { package: "casino", reason: "test reason" })).status).toBe(400);
     const r = await padmin("POST", `/businesses/${bizId}/package`, { package: "hotel", reason: "Client also runs a guest house" });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
-    expect(r.body.data.modules).toEqual(["tables", "rooms", "purchasing", "documents"]);
+    expect(r.body.data.modules).toEqual(["tables", "rooms", "purchasing", "documents", "loyalty"]);
     expect((await get("/hotel/tables", shop)).status).toBe(200);
     expect(await ctx(shop)).toMatchObject({ package: "hotel" });
     const audit = (await padmin("GET", "/audit")).body.data as any[];

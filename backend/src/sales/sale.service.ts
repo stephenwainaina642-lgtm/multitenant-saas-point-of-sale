@@ -437,6 +437,8 @@ async function createBusinessSaleCore(
       const balanceDue = total - amountPaid;
 
       if (data.layby) {
+        const [m] = await tx.$queryRaw<{ ok: boolean }[]>`select ('layby' = any(modules)) as ok from businesses where id = ${bizId}`;
+        if (!m?.ok) throw new AppError(403, "Lay-by is not included in this business's package. Contact support to add it.");
         if (!customer) throw new AppError(400, "A lay-by needs a customer");
         if (balanceDue <= 0n) throw new AppError(400, "A lay-by must have a balance left to pay");
         if (amountPaid <= 0n) throw new AppError(400, "Take a deposit to start a lay-by");

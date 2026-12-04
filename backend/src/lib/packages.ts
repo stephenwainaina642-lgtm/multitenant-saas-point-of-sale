@@ -9,7 +9,7 @@ import type { NextFunction, Response } from "express";
 export const PACKAGES = ["retail", "hotel"] as const;
 export type PackageName = (typeof PACKAGES)[number];
 
-export const MODULES = ["tables", "rooms", "purchasing", "documents"] as const;
+export const MODULES = ["tables", "rooms", "purchasing", "documents", "layby", "loyalty", "etims"] as const;
 export type ModuleName = (typeof MODULES)[number];
 
 export const MODULE_INFO: Record<ModuleName, { label: string; covers: string }> = {
@@ -17,11 +17,14 @@ export const MODULE_INFO: Record<ModuleName, { label: string; covers: string }> 
   rooms: { label: "Rooms", covers: "Guest check-in, charge to room, folios, deposits and check-out" },
   purchasing: { label: "Purchasing", covers: "Suppliers and purchases" },
   documents: { label: "Quotations & Invoices", covers: "Customer quotations and invoices" },
+  layby: { label: "Lay-by", covers: "Hold goods for a part-paid customer, take instalments, collect or cancel" },
+  loyalty: { label: "Loyalty points", covers: "Customers earn points on purchases and spend them as a discount" },
+  etims: { label: "KRA eTIMS", covers: "Signed KRA receipts and credit notes, item and stock reporting, X, Z and PLU reports" },
 };
 
 export const PACKAGE_INFO: Record<PackageName, { label: string; modules: ModuleName[] }> = {
-  retail: { label: "Retail shop", modules: ["purchasing", "documents"] },
-  hotel: { label: "Hotel", modules: ["tables", "rooms", "purchasing", "documents"] },
+  retail: { label: "Retail shop", modules: ["purchasing", "documents", "layby", "loyalty"] },
+  hotel: { label: "Hotel", modules: ["tables", "rooms", "purchasing", "documents", "loyalty"] },
 };
 
 export const isPackage = (v: unknown): v is PackageName => typeof v === "string" && (PACKAGES as readonly string[]).includes(v);
@@ -38,6 +41,9 @@ export function defaultsForType(businessType: string, requested?: PackageName | 
 export function moduleForRequest(baseUrl: string, path: string): ModuleName | null {
   if (baseUrl === "/api/purchases" || baseUrl === "/api/suppliers") return "purchasing";
   if (baseUrl === "/api/quotations" || baseUrl === "/api/invoices") return "documents";
+  if (baseUrl === "/api/layby") return "layby";
+  if (baseUrl === "/api/loyalty") return "loyalty";
+  if (baseUrl === "/api/etims") return "etims";
   if (baseUrl === "/api/hotel") return path === "/stays" || path.startsWith("/stays/") ? "rooms" : "tables";
   return null;
 }
