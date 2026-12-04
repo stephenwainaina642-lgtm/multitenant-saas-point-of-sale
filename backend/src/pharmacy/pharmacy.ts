@@ -43,10 +43,11 @@ export async function setItem(businessId: bigint, publicProductId: string, b: Re
 export async function listItems(businessId: bigint) {
   const rows = await prisma.$queryRaw<any[]>`
     select p.public_id::text as id, p.name, p.stock_quantity::float as stock, p.tracks_stock,
+      (select coalesce(sum(remaining_quantity), 0)::float from pharmacy_batches b where b.product_id = p.id) as batched,
       i.generic_name, i.strength, i.dosage_form, coalesce(i.requires_prescription, false) as rx, coalesce(i.controlled, false) as controlled, i.sha_code
     from products p left join pharmacy_items i on i.product_id = p.id
     where p.business_id = ${businessId} and p.is_active order by p.name limit 1000`;
-  return rows.map((r) => ({ id: r.id, name: r.name, stock: r.stock, tracksStock: r.tracks_stock, genericName: r.generic_name, strength: r.strength, dosageForm: r.dosage_form, requiresPrescription: r.rx, controlled: r.controlled, shaCode: r.sha_code }));
+  return rows.map((r) => ({ id: r.id, name: r.name, stock: r.stock, batched: r.batched, tracksStock: r.tracks_stock, genericName: r.generic_name, strength: r.strength, dosageForm: r.dosage_form, requiresPrescription: r.rx, controlled: r.controlled, shaCode: r.sha_code }));
 }
 
 /** Receives a batch: records it and adds the quantity to stock in one step. */
@@ -112,6 +113,7 @@ export async function afterSale(businessId: bigint, saleId: bigint, userId: stri
         if (need <= 0) break;
         const take = Math.min(need, b.remaining);
         await prisma.$executeRaw`update pharmacy_batches set remaining_quantity = remaining_quantity - ${take} where id = ${b.id} and remaining_quantity >= ${take}`;
+        await prisma.$executeRaw`insert into pharmacy_batch_usage (sale_id, batch_id, used_quantity) values (${saleId}, ${b.id}, ${take})`;
         used.push(b.batch_no); need -= take;
       }
       if (l.rx && d) {
@@ -120,6 +122,20 @@ export async function afterSale(businessId: bigint, saleId: bigint, userId: stri
       }
     }
   } catch (e) { console.error("Pharmacy after-sale error:", e); }
+}
+
+/** A voided sale puts its goods back into the batches they came from. Never blocks the void. */
+export async function restoreBatches(businessId: bigint, publicSaleId: string) {
+  try {
+    if (!UUID.test(publicSaleId) || !(await pharmacyEnabled(businessId))) return;
+    const [sale] = await prisma.$queryRaw<{ id: bigint }[]>`select id from sales where public_id = ${publicSaleId}::uuid and business_id = ${businessId}`;
+    if (!sale) return;
+    const claimed = await prisma.$queryRaw<{ batch_id: bigint; used_quantity: number }[]>`
+      update pharmacy_batch_usage set restored = true where sale_id = ${sale.id} and not restored returning batch_id, used_quantity::float as used_quantity`;
+    for (const u of claimed) {
+      await prisma.$executeRaw`update pharmacy_batches set remaining_quantity = least(received_quantity, remaining_quantity + ${u.used_quantity}) where id = ${u.batch_id}`;
+    }
+  } catch (e) { console.error("Pharmacy restore error:", e); }
 }
 
 export async function dispensingRegister(businessId: bigint, from?: string, to?: string, controlledOnly = false) {
