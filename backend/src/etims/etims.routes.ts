@@ -7,6 +7,7 @@ import { requirePermission } from "../auth/permissions.js";
 import prisma from "../lib/prisma.js";
 import { AppError } from "../lib/errors.js";
 import { etimsStatusForSale, registerAllProducts, retryPending, signDocument, syncStockMaster } from "./signing.js";
+import { getZ, listZ, pluReport, xReport, zReport } from "./reports.js";
 import { connectionFor } from "./settings.js";
 import { activate, checkConnection, getSettings, saveSettings, setEnabled } from "./settings.js";
 
@@ -67,6 +68,19 @@ router.post("/stock/sync", ...guard, wrap(async (req, res) => {
   const conn = await connectionFor(req.businessId!);
   const codes = await prisma.$queryRaw<{ kra_item_code: string }[]>`select kra_item_code from products where business_id = ${req.businessId!} and is_active and tracks_stock and kra_registered_at is not null`;
   res.json({ success: true, data: await syncStockMaster(conn, req.businessId!, codes.map((c) => c.kra_item_code)) });
+}));
+
+const reportGuard = [authenticate, requireBusinessAccess, requirePermission("reports.view")];
+router.get("/reports/x", ...reportGuard, wrap(async (req, res) => { res.json({ success: true, data: await xReport(req.businessId!) }); }));
+router.post("/reports/z", ...reportGuard, wrap(async (req, res) => { res.status(201).json({ success: true, message: "Z report made", data: await zReport(req.businessId!, BigInt(req.user!.userId)) }); }));
+router.get("/reports/z", ...reportGuard, wrap(async (req, res) => { res.json({ success: true, data: await listZ(req.businessId!) }); }));
+router.get("/reports/z/:no", ...reportGuard, wrap(async (req, res) => {
+  const n = Number(req.params.no);
+  if (!Number.isInteger(n) || n < 1) throw new AppError(404, "Z report not found");
+  res.json({ success: true, data: await getZ(req.businessId!, n) });
+}));
+router.get("/reports/plu", ...reportGuard, wrap(async (req, res) => {
+  res.json({ success: true, data: await pluReport(req.businessId!, String(req.query.from ?? ""), String(req.query.to ?? "")) });
 }));
 
 export default router;

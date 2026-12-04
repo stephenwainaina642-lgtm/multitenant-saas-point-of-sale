@@ -161,6 +161,20 @@ export async function registerAllProducts(businessId: bigint, limit = 200) {
   return { registered, failed, firstError, stockSent: stock.sent, stockFailed: stock.failed };
 }
 
+const pmtLabel = (c: string) => ({ "01": "Cash", "02": "Credit", "04": "Cheque", "05": "Card", "06": "Mobile money", "07": "Other" } as Record<string, string>)[c] ?? "Other";
+const cents = (n: unknown) => Math.round(Number(n ?? 0) * 100);
+/** What the X / Z / PLU reports need from a document, in cents, so reports never have to rebuild the sale. */
+export function figuresOf(body: Awaited<ReturnType<typeof buildSalesBody>>, payment: string) {
+  const lines = body.itemList as { itemCd: string; itemNm: string; prc: number; qty: number; dcAmt: number; taxTyCd: string; totAmt: number }[];
+  const b = body as unknown as Record<string, number>;
+  const L = ["A", "B", "C", "D", "E"];
+  return {
+    total: cents(body.totAmt), tax: cents(body.totTaxAmt), taxable: Object.fromEntries(L.map((k) => [k, cents(b[`taxblAmt${k}`])])), taxAmt: Object.fromEntries(L.map((k) => [k, cents(b[`taxAmt${k}`])])),
+    rates: Object.fromEntries(L.map((k) => [k, b[`taxRt${k}`]])), discount: lines.reduce((a, l) => a + cents(l.dcAmt), 0), qty: lines.reduce((a, l) => a + Number(l.qty), 0),
+    payment, items: lines.map((l) => ({ code: l.itemCd, name: l.itemNm, price: cents(l.prc), qty: Number(l.qty), total: cents(l.totAmt), label: l.taxTyCd })),
+  };
+}
+
 /** Parses KRA's yyyyMMddHHmmss (Nairobi time) into a Date. */
 function parseKraStamp(s: unknown): Date | null {
   const m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/.exec(String(s ?? ""));
@@ -213,7 +227,7 @@ export async function signDocument(businessId: bigint, saleId: bigint, kind: "NS
     await prisma.$executeRaw`
       update etims_receipts set status = 'signed', signed_at = now(), last_error = null, kra_rcpt_no = ${cur}, total_rcpt_no = ${tot},
         internal_data = ${String(d.intrlData ?? "").slice(0, 60) || null}, receipt_signature = ${sign.slice(0, 60)}, sdc_id = ${String(d.sdcId ?? "").slice(0, 30) || null},
-        sdc_datetime = ${parseKraStamp(d.sdcDateTime)}
+        sdc_datetime = ${parseKraStamp(d.sdcDateTime)}, figures = ${JSON.stringify(figuresOf(body, pmtLabel(body.pmtTyCd as string)))}::jsonb
       where id = ${rec.id}`;
     await syncStockMaster(conn, businessId, (body.itemList as { itemCd: string }[]).map((l) => l.itemCd));
     return { status: "signed" };

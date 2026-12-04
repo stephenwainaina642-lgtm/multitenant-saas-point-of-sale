@@ -138,4 +138,41 @@ describe("eTIMS signing of sales and credit notes", () => {
     expect((await put("/etims", t, { defaultItemClass: "abc" })).status).toBe(400);
     expect((await put("/etims", t, { defaultItemClass: "5059690800", enabled: true })).body.data.defaultItemClass).toBe("5059690800");
   });
+
+  it("X report adds up what KRA signed, Z report closes the period, PLU lists items", async () => {
+    const x = (await get("/etims/reports/x", t)).body.data;
+    const [tot] = await query<{ ns: string; nc: string; nsn: string; ncn: string }>(`
+      select coalesce(sum((figures->>'total')::bigint) filter (where kind='NS'),0)::text as ns, coalesce(sum((figures->>'total')::bigint) filter (where kind='NC'),0)::text as nc,
+             count(*) filter (where kind='NS')::text as nsn, count(*) filter (where kind='NC')::text as ncn
+        from etims_receipts where status='signed'`);
+    expect(x).toMatchObject({ type: "X", pin: "P051234567Q", tradeName: "SIGNED SHOP", sinceZ: null });
+    expect(x.sales.count).toBe(Number(tot.nsn));
+    expect(x.creditNotes.count).toBe(Number(tot.ncn));
+    expect(x.sales.total).toBeCloseTo(Number(tot.ns) / 100, 2);
+    expect(x.netTotal).toBeCloseTo((Number(tot.ns) - Number(tot.nc)) / 100, 2);
+    expect(x.sales.taxable.B + x.sales.tax.B).toBeCloseTo(x.sales.total, 2); // all lines are 16% VAT items
+    expect(x.sales.byPayment.Cash).toBeCloseTo(x.sales.total, 2);
+
+    const z = await post("/etims/reports/z", t, {});
+    expect(z.status).toBe(201);
+    expect(z.body.data).toMatchObject({ type: "Z", zNo: 1 });
+    expect(z.body.data.sales.total).toBeCloseTo(x.sales.total, 2);
+    expect((await post("/etims/reports/z", t, {})).status).toBe(400); // nothing new to close
+    const x2 = (await get("/etims/reports/x", t)).body.data;
+    expect(x2).toMatchObject({ sinceZ: 1 });
+    expect(x2.sales.count).toBe(0);
+    await sale(1, 1000);
+    expect((await get("/etims/reports/x", t)).body.data.sales.count).toBe(1);
+    expect((await get("/etims/reports/z", t)).body.data).toHaveLength(1);
+    expect((await get("/etims/reports/z/1", t)).body.data.zNo).toBe(1);
+    expect((await get("/etims/reports/z/9", t)).status).toBe(404);
+
+    const day = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+    const plu = (await get(`/etims/reports/plu?from=${day}&to=${day}`, t)).body.data;
+    expect(plu.type).toBe("PLU");
+    expect(plu.items).toHaveLength(1);
+    expect(plu.items[0]).toMatchObject({ name: "Soap", unitPrice: 1000, taxLabel: "B", taxRate: 16 });
+    expect(plu.items[0].remainingStock).toBeGreaterThanOrEqual(0);
+    expect((await get("/etims/reports/plu?from=bad&to=bad", t)).status).toBe(400);
+  });
 });
