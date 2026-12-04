@@ -128,6 +128,7 @@ export async function createSaleController(
       laybyDueDate,
       channel,
       notes,
+      dispensing,
       items,
     } = req.body;
 
@@ -212,6 +213,7 @@ export async function createSaleController(
       },
       {
         branchId: req.branchId,
+        ...(dispensing && typeof dispensing === "object" && { dispensing }),
         idempotencyKey: Array.isArray(req.headers["idempotency-key"])
           ? undefined
           : req.headers["idempotency-key"],

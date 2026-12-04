@@ -16,6 +16,7 @@ import MpesaStkPanel, { type StkMode, type StkRequest } from "./integrations/Mpe
 import "./integrations/integrations.css";
 import { newId } from "./newId";
 import "./pos-premium.css";
+import { DispensingForm, emptyDispensing, loadRxProducts } from "./PharmacyWorkspace";
 
 type Product = {
   id: string;
@@ -67,6 +68,8 @@ export default function PointOfSaleWorkspace() {
   const [pesapalOn, setPesapalOn] = useState(false);
   const [pspRequest, setPspRequest] = useState<PesapalRequest | null>(null);
   const [notes, setNotes] = useState("");
+  const [disp, setDisp] = useState(emptyDispensing);
+  const [rxMap, setRxMap] = useState<Map<string, boolean>>(new Map());
   const [loyalty, setLoyalty] = useState<{ enabled: boolean; spendPerPoint: number; pointValue: number } | null>(null);
   const [customerPoints, setCustomerPoints] = useState(0);
   const [redeemInput, setRedeemInput] = useState("");
@@ -165,6 +168,14 @@ export default function PointOfSaleWorkspace() {
     }
   }, [token, businessId]);
   useEffect(() => { void loadCustomers(); }, [loadCustomers]);
+  // Pharmacy: which items need a prescription. Kept on this device so the till still asks when offline.
+  useEffect(() => {
+    if (!hasModule("pharmacy")) return;
+    const key = `pos_rx_${businessId}`;
+    loadRxProducts(token, businessId)
+      .then((m) => { setRxMap(m); try { localStorage.setItem(key, JSON.stringify([...m])); } catch { /* storage unavailable */ } })
+      .catch(() => { try { setRxMap(new Map(JSON.parse(localStorage.getItem(key) || "[]"))); } catch { /* none saved */ } });
+  }, [token, businessId]);
 
   async function addCustomer() {
     const name = newCustomer.name.trim();
@@ -516,6 +527,12 @@ export default function PointOfSaleWorkspace() {
       }
     }
 
+    const rxLines = cart.filter((c) => rxMap.has(c.product.id));
+    if (rxLines.length > 0) {
+      if (!disp.patientName.trim() || !(disp.prescriber.trim() || disp.prescriptionRef.trim())) { setError("Enter the patient's name and the prescriber or prescription number."); return; }
+      if (rxLines.some((c) => rxMap.get(c.product.id)) && !disp.patientIdNo.trim()) { setError("A controlled drug needs the patient's ID number."); return; }
+    }
+
     // Save on this device first; the server gets it in the background. Nothing here waits on the network,
     // so the till is free for the next customer straight away, even on a slow or dropped connection.
     const payload = {
@@ -533,6 +550,7 @@ export default function PointOfSaleWorkspace() {
         ? { mpesaPaymentRequestId: stkPaid.id }
         : paid > 0 && paymentMethod === "mpesa" && { paymentReference: normalizeMpesaCode(mpesaCode) }),
       notes: notes.trim(),
+      ...(rxLines.length > 0 && { dispensing: disp }),
       items: cart.map((item) => ({
         productId: item.product.id,
         quantity: item.quantity,
@@ -577,6 +595,7 @@ export default function PointOfSaleWorkspace() {
     setDiscount("0");
     setTax("0");
     setNotes("");
+    setDisp(emptyDispensing);
     setMpesaCode("");
     setStkRequest(null);
     setPspRequest(null);
@@ -853,6 +872,8 @@ export default function PointOfSaleWorkspace() {
                 {customerId && owes && <small className="pos-owed">{money(total - Number(amountPaid))} will be recorded as owed by this customer.</small>}
               </div>
             </details>
+
+            {cart.some((c) => rxMap.has(c.product.id)) && <DispensingForm value={disp} onChange={setDisp} controlled={cart.some((c) => rxMap.get(c.product.id))} />}
 
             <details className="pos-fold" open={moreOpen} onToggle={(e) => setMoreOpen((e.currentTarget as HTMLDetailsElement).open)}>
               <summary>More options (discount, notes)</summary>

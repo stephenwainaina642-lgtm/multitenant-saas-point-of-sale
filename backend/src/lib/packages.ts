@@ -9,7 +9,7 @@ import type { NextFunction, Response } from "express";
 export const PACKAGES = ["retail", "hotel"] as const;
 export type PackageName = (typeof PACKAGES)[number];
 
-export const MODULES = ["tables", "rooms", "purchasing", "documents", "layby", "loyalty", "etims"] as const;
+export const MODULES = ["tables", "rooms", "purchasing", "documents", "layby", "loyalty", "etims", "pharmacy"] as const;
 export type ModuleName = (typeof MODULES)[number];
 
 export const MODULE_INFO: Record<ModuleName, { label: string; covers: string }> = {
@@ -20,6 +20,7 @@ export const MODULE_INFO: Record<ModuleName, { label: string; covers: string }> 
   layby: { label: "Lay-by", covers: "Hold goods for a part-paid customer, take instalments, collect or cancel" },
   loyalty: { label: "Loyalty points", covers: "Customers earn points on purchases and spend them as a discount" },
   etims: { label: "KRA eTIMS", covers: "Signed KRA receipts and credit notes, item and stock reporting, X, Z and PLU reports" },
+  pharmacy: { label: "Pharmacy", covers: "Drug details, batches and expiry, prescription-only items, dispensing register and SHA claim export" },
 };
 
 export const PACKAGE_INFO: Record<PackageName, { label: string; modules: ModuleName[] }> = {
@@ -44,6 +45,7 @@ export function moduleForRequest(baseUrl: string, path: string): ModuleName | nu
   if (baseUrl === "/api/layby") return "layby";
   if (baseUrl === "/api/loyalty") return "loyalty";
   if (baseUrl === "/api/etims") return "etims";
+  if (baseUrl === "/api/pharmacy") return "pharmacy";
   if (baseUrl === "/api/hotel") return path === "/stays" || path.startsWith("/stays/") ? "rooms" : "tables";
   return null;
 }
