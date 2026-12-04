@@ -99,4 +99,20 @@ describe("pharmacy module", () => {
     const other = (await call("POST", "/products", chem, { name: "Plasters", sellingPrice: 100, costPrice: 40, stockQuantity: 10 })).body.data.id;
     expect((await sell(chem, other)).status).toBe(201);
   });
+
+  it("a voided sale puts the goods back into the batch they came from; stock outside batches is reported", async () => {
+    const stock = (await call("POST", "/products", chem, { name: "Paracetamol", sellingPrice: 100, costPrice: 40, stockQuantity: 20 })).body.data.id;
+    await call("POST", "/pharmacy/batches", chem, { productId: stock, batchNo: "P1", quantity: 10, expiryDate: day(300) });
+    const items = (await call("GET", "/pharmacy/items", chem)).body.data;
+    expect(items.find((i: any) => i.id === stock)).toMatchObject({ stock: 30, batched: 10 }); // the 20 opening units have no batch
+    const sale = await sell(chem, stock);
+    expect(sale.status).toBe(201);
+    const left = async () => (await call("GET", "/pharmacy/batches", chem)).body.data.find((x: any) => x.batchNo === "P1").remaining;
+    expect(await left()).toBe(8);
+    const v = await call("POST", `/sales/${sale.body.data.id}/void`, chem, { reason: "Customer returned", refundMethod: "cash" });
+    expect(v.status, JSON.stringify(v.body)).toBe(200);
+    expect(await left()).toBe(10);
+    await call("POST", `/sales/${sale.body.data.id}/void`, chem, { reason: "again", refundMethod: "cash" });
+    expect(await left()).toBe(10); // never restored twice
+  });
 });

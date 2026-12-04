@@ -4,7 +4,7 @@ import { can } from "./permissions";
 import { useNotify } from "./useNotify";
 
 type Batch = { id: string; productId: string; productName: string; batchNo: string; expiryDate: string; received: number; remaining: number; supplier: string | null; daysLeft: number; status: "expired" | "expiring" | "ok" };
-type Item = { id: string; name: string; stock: number; tracksStock: boolean; genericName: string | null; strength: string | null; dosageForm: string | null; requiresPrescription: boolean; controlled: boolean; shaCode: string | null };
+type Item = { id: string; name: string; stock: number; batched?: number; tracksStock: boolean; genericName: string | null; strength: string | null; dosageForm: string | null; requiresPrescription: boolean; controlled: boolean; shaCode: string | null };
 type Row = { date: string; product: string; genericName: string | null; strength: string | null; quantity: number; batchNo: string | null; patientName: string | null; patientIdNo: string | null; shaMemberNo: string | null; prescriber: string | null; prescriberRegNo: string | null; prescriptionRef: string | null; receiptNumber: string | null; controlled: boolean; shaCode: string | null };
 type Tab = "batches" | "drugs" | "register";
 const TABS: { id: Tab; label: string }[] = [{ id: "batches", label: "Batches & expiry" }, { id: "drugs", label: "Drug details" }, { id: "register", label: "Dispensing register" }];
@@ -72,6 +72,7 @@ export default function PharmacyWorkspace() {
 
   const expired = batches.filter((b) => b.status === "expired" && b.remaining > 0);
   const expiring = batches.filter((b) => b.status === "expiring");
+  const unbatched = items.filter((i) => i.tracksStock && batches.some((b) => b.productId === i.id) && i.stock - (i.batched ?? 0) > 0.0005);
   const stockable = useMemo(() => items.filter((i) => i.tracksStock), [items]);
 
   function exportCsv() {
@@ -97,6 +98,11 @@ export default function PharmacyWorkspace() {
             <div style={{ border: "1px solid #f3c98b", background: "#fffaf0", borderRadius: 8, padding: 12, marginBottom: 12 }}>
               {expired.length > 0 && <div style={{ color: "#b42318", fontWeight: 600 }}>{expired.length} expired batch{expired.length > 1 ? "es" : ""} still in stock: {expired.map((b) => `${b.productName} (${b.batchNo})`).join(", ")}. Take {expired.length > 1 ? "them" : "it"} off the shelf and adjust stock.</div>}
               {expiring.length > 0 && <div style={{ color: "#b54708" }}>{expiring.length} batch{expiring.length > 1 ? "es" : ""} expire within 90 days: {expiring.map((b) => `${b.productName} (${b.batchNo})`).join(", ")}.</div>}
+            </div>
+          )}
+          {unbatched.length > 0 && (
+            <div style={{ border: "1px solid #dfe7e1", borderRadius: 8, padding: 12, marginBottom: 12, fontSize: 13 }}>
+              Stock with no batch recorded (expiry unknown): {unbatched.map((i) => `${i.name} (${Math.round((i.stock - (i.batched ?? 0)) * 1000) / 1000})`).join(", ")}. Receive a batch to track these, or ignore if the stock is old.
             </div>
           )}
           {canEdit && (
