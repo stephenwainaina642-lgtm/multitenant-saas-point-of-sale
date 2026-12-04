@@ -5,6 +5,7 @@ import { balanceOf, earnPoints, loyaltySettings, parseRedeemPoints, redeemPoints
 import { requirePublicId } from "../lib/public-id.js";
 import { AppError } from "../lib/errors.js";
 import { signDocument } from "../etims/signing.js";
+import { afterSale, checkPrescriptions, type Dispensing } from "../pharmacy/pharmacy.js";
 import { checkedPaymentReference, isMpesaClash, MPESA_CLASH_MESSAGE } from "../lib/mpesa.js";
 import {
   priceSale,
@@ -274,6 +275,8 @@ type CreateSaleOptions = {
   branchId?: bigint | undefined;
   /** Internal (table billing): accept the prices given instead of catalogue prices. */
   trustedPrices?: boolean | undefined;
+  /** Pharmacy module: who the medicine was dispensed to (needed for prescription-only items). */
+  dispensing?: Dispensing | undefined;
 };
 
 type SaleRecord = {
@@ -354,9 +357,12 @@ function cleanIdempotencyKey(key: string | undefined) {
 
 /** Records the sale, then (when the business uses eTIMS) asks KRA to sign it. A KRA outage never blocks the sale: it stays pending and is retried. */
 export async function createBusinessSale(...args: Parameters<typeof createBusinessSaleCore>) {
+  const dispensing = args[3]?.dispensing;
+  await checkPrescriptions(BigInt(args[0]), (args[2].items ?? []).map((i) => String(i.productId)), dispensing);
   const sale = await createBusinessSaleCore(...args);
   const [row] = await prisma.$queryRaw<{ id: bigint }[]>`select id from sales where public_id = ${sale.id}::uuid and business_id = ${BigInt(args[0])}`;
   if (!row) return { ...sale, etims: null };
+  if (!(sale as { idempotentReplay?: boolean }).idempotentReplay) await afterSale(BigInt(args[0]), row.id, args[1], dispensing);
   const r = await signDocument(BigInt(args[0]), row.id, "NS");
   return { ...sale, etims: r.status === "off" ? null : r };
 }

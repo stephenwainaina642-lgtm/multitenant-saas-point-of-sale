@@ -10,6 +10,7 @@ import PointOfSaleWorkspace from "./PointOfSaleWorkspace";
 import SalesWorkspace from "./SalesWorkspace";
 import CustomersWorkspace from "./CustomersWorkspace";
 import LaybyWorkspace from "./LaybyWorkspace";
+import PharmacyWorkspace from "./PharmacyWorkspace";
 import SuppliersWorkspace from "./SuppliersWorkspace";
 import PurchasesWorkspace from "./PurchasesWorkspace";
 import ExpensesWorkspace from "./ExpensesWorkspace";
@@ -33,7 +34,7 @@ import { forgetOfflineUser, removeEntry, syncOfflineSignin } from "./offlineSign
 import EmployeesWorkspace from "./EmployeesWorkspace";
 import { ApiError, apiRequest } from "./api/client";
 import { notify } from "./toast";
-import { AlertTriangle, Bell, Radio, UtensilsCrossed, BedDouble, BarChart3, Banknote, Boxes, Clock, FileSpreadsheet, FileText, LayoutDashboard, Package, Receipt, Settings, ShoppingBag, ShoppingCart, Store, Truck, UserCog, Users, Wallet, ClipboardList, PackageCheck, KeyRound } from "lucide-react";
+import { AlertTriangle, Bell, Radio, UtensilsCrossed, BedDouble, BarChart3, Banknote, Boxes, Clock, FileSpreadsheet, FileText, LayoutDashboard, Package, Receipt, Settings, ShoppingBag, ShoppingCart, Store, Truck, UserCog, Users, Wallet, ClipboardList, PackageCheck, KeyRound, Pill } from "lucide-react";
 import { can, isBusinessOwner, storePermissions } from "./permissions";
 import { hasModule, storeModules } from "./modules";
 import SyncBadge from "./SyncBadge";
@@ -63,6 +64,7 @@ const navigationPermissions: Record<string, string[]> = {
   Shifts: ["shifts.use", "shifts.view_all"],
   Branches: ["branches.manage", "branches.all", "stock.transfer"],
   Settings: ["settings.manage"],
+  Pharmacy: ["inventory.view"],
 };
 
 /** Menu items only the owner sees, whatever the permissions of other roles. */
@@ -77,6 +79,7 @@ const navigationModules: Record<string, string> = {
   Quotations: "documents",
   Invoices: "documents",
   "Lay-by": "layby",
+  Pharmacy: "pharmacy",
 };
 
 const navigation = [
@@ -87,6 +90,7 @@ const navigation = [
   { name: "Rooms", icon: <BedDouble size={18} strokeWidth={1.9} /> },
   { name: "Inventory", icon: <Boxes size={18} strokeWidth={1.9} /> },
   { name: "Lay-by", icon: <PackageCheck size={18} strokeWidth={1.9} /> },
+  { name: "Pharmacy", icon: <Pill size={18} strokeWidth={1.9} /> },
   { name: "Customers", icon: <Users size={18} strokeWidth={1.9} /> },
   { name: "Employees", icon: <UserCog size={18} strokeWidth={1.9} /> },
   { name: "Suppliers", icon: <Truck size={18} strokeWidth={1.9} /> },
@@ -375,6 +379,8 @@ function App() {
             <SalesWorkspace />
           ) : activePage === "Lay-by" ? (
             <LaybyWorkspace />
+          ) : activePage === "Pharmacy" ? (
+            <PharmacyWorkspace />
           ) : activePage === "Customers" ? (
             <CustomersWorkspace />
           ) : activePage === "Employees" ? (
