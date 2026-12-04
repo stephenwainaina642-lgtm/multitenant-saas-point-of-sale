@@ -3,7 +3,7 @@ import { apiRequest } from "./api/client";
 
 type Etims = {
   enabled: boolean; mode: "oscu" | "vscu"; environment: "sandbox" | "live"; vscuUrl: string; tin: string; bhfId: string; deviceSerial: string;
-  activated: boolean; taxpayerName: string | null; sdcId: string | null; lastError: string | null; vscuAllowed: boolean; keyStorageReady: boolean;
+  defaultItemClass: string; activated: boolean; taxpayerName: string | null; sdcId: string | null; lastError: string | null; vscuAllowed: boolean; keyStorageReady: boolean;
 };
 
 /** KRA eTIMS connection: PIN, branch and device serial from the KRA sign-up, then "Activate" asks KRA to confirm the device. */
@@ -11,12 +11,14 @@ export default function EtimsPanel({ canEdit }: { canEdit: boolean }) {
   const token = sessionStorage.getItem("pos_token") || "";
   const businessId = sessionStorage.getItem("pos_business_id") || "";
   const [s, setS] = useState<Etims | null>(null);
-  const [f, setF] = useState({ mode: "oscu", environment: "sandbox", vscuUrl: "http://localhost:8088", tin: "", bhfId: "00", deviceSerial: "" });
+  const [f, setF] = useState({ mode: "oscu", environment: "sandbox", vscuUrl: "http://localhost:8088", tin: "", bhfId: "00", deviceSerial: "", defaultItemClass: "" });
+  const [products, setProducts] = useState<{ id: string; name: string; itemClassCode: string | null; itemCode: string | null; registered: boolean }[]>([]);
+  const [classes, setClasses] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
 
-  const load = (d: Etims) => { setS(d); setF({ mode: d.mode, environment: d.environment, vscuUrl: d.vscuUrl, tin: d.tin, bhfId: d.bhfId, deviceSerial: d.deviceSerial }); };
+  const load = (d: Etims) => { setS(d); setF({ mode: d.mode, environment: d.environment, vscuUrl: d.vscuUrl, tin: d.tin, bhfId: d.bhfId, deviceSerial: d.deviceSerial, defaultItemClass: d.defaultItemClass }); };
   useEffect(() => { apiRequest<Etims>("/etims", { token, businessId }).then((r) => { if (r.data) load(r.data); }).catch(() => setS(null)); }, [token, businessId]);
 
   async function run(path: string, method: "PUT" | "POST", body: Record<string, unknown>, done: string) {
@@ -29,6 +31,24 @@ export default function EtimsPanel({ canEdit }: { canEdit: boolean }) {
       setErr(e instanceof Error ? e.message : "Something went wrong.");
       apiRequest<Etims>("/etims", { token, businessId }).then((r) => { if (r.data) setS(r.data); }).catch(() => undefined);
     } finally { setBusy(false); }
+  }
+
+  const loadProducts = () => apiRequest<typeof products>("/etims/products", { token, businessId }).then((r) => { if (r.data) setProducts(r.data); }).catch(() => undefined);
+  useEffect(() => { if (s?.activated) void loadProducts(); }, [s?.activated]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function registerAll() {
+    setBusy(true); setMsg(""); setErr("");
+    try {
+      const r = await apiRequest<{ registered: number; failed: number; firstError: string | null; stockSent: number }>("/etims/products/register-all", { method: "POST", token, businessId, body: {} });
+      const d = r.data;
+      if (d) { setMsg(`${d.registered} product(s) sent to KRA, stock sent for ${d.stockSent}.`); if (d.failed) setErr(`${d.failed} failed. ${d.firstError ?? ""}`); }
+      void loadProducts();
+    } catch (e) { setErr(e instanceof Error ? e.message : "Could not register products."); } finally { setBusy(false); }
+  }
+  async function saveClass(id: string) {
+    setErr("");
+    try { await apiRequest(`/etims/products/${id}`, { method: "PUT", token, businessId, body: { itemClassCode: classes[id] } }); setMsg("Item class saved."); void loadProducts(); }
+    catch (e) { setErr(e instanceof Error ? e.message : "Could not save the item class."); }
   }
 
   if (!s) return null;
@@ -58,6 +78,7 @@ export default function EtimsPanel({ canEdit }: { canEdit: boolean }) {
         <label className="inventory-field">KRA PIN<input value={f.tin} placeholder="P051234567Q" maxLength={11} disabled={!canEdit} onChange={(e) => set("tin", e.target.value.toUpperCase())} /></label>
         <label className="inventory-field">Branch ID<input value={f.bhfId} maxLength={2} disabled={!canEdit} onChange={(e) => set("bhfId", e.target.value)} /></label>
         <label className="inventory-field">Device serial number<input value={f.deviceSerial} disabled={!canEdit} onChange={(e) => set("deviceSerial", e.target.value)} /></label>
+        <label className="inventory-field">Default KRA item class (10 digits)<input value={f.defaultItemClass} maxLength={10} placeholder="5059690800" disabled={!canEdit} onChange={(e) => set("defaultItemClass", e.target.value.replace(/\D/g, ""))} /></label>
         <small>
           Status: {s.enabled ? "On" : s.activated ? "Activated, switched off" : "Not activated"}
           {s.taxpayerName ? ` · ${s.taxpayerName}` : ""}
@@ -70,9 +91,24 @@ export default function EtimsPanel({ canEdit }: { canEdit: boolean }) {
             {s.activated && <button type="button" className="pos-secondary-button" disabled={busy} onClick={() => run("/etims/enable", "POST", { enabled: !s.enabled }, s.enabled ? "eTIMS is off." : "eTIMS is on.")}>{s.enabled ? "Turn off" : "Turn on"}</button>}
           </div>
         ) : <small>Only the business owner can change this.</small>}
+        {canEdit && s.activated && <button type="button" className="pos-secondary-button" disabled={busy} onClick={registerAll}>Send products and stock to KRA</button>}
         {msg && <small role="status">{msg}</small>}
         {(err || s.lastError) && <small role="alert" style={{ color: "#b42318" }}>{err || s.lastError}</small>}
       </div>
+      {canEdit && s.activated && products.length > 0 && (
+        <details style={{ marginTop: 12, maxWidth: 560 }}>
+          <summary>Product KRA classes ({products.filter((p) => p.registered).length} of {products.length} sent to KRA)</summary>
+          <div style={{ display: "grid", gap: 6, marginTop: 8 }}>
+            {products.map((p) => (
+              <div key={p.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                <span style={{ flex: "1 1 160px" }}>{p.name}{p.registered ? "" : " (not sent yet)"}</span>
+                <input style={{ width: 130 }} inputMode="numeric" maxLength={10} placeholder={f.defaultItemClass || "default"} value={classes[p.id] ?? p.itemClassCode ?? ""} onChange={(e) => setClasses((c) => ({ ...c, [p.id]: e.target.value.replace(/\D/g, "") }))} />
+                <button type="button" className="pos-secondary-button" disabled={(classes[p.id] ?? "").length !== 10} onClick={() => saveClass(p.id)}>Save</button>
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
     </section>
   );
 }
