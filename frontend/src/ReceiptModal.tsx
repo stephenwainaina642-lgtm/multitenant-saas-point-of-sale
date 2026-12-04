@@ -1,10 +1,14 @@
 import { Printer, X } from "lucide-react";
+import { useState } from "react";
+import EtimsBlock from "./EtimsBlock";
 import Letterhead from "./Letterhead";
 import { money } from "./money";
 
 export type ReceiptData = {
   /** null while the sale is still being saved in the background. */
   receiptNumber: string | null;
+  /** The sale's id once the server has it; lets the receipt show KRA's signature. */
+  saleId?: string | null;
   date: string | Date;
   customerName: string | null;
   customerPhone?: string | null;
@@ -30,13 +34,15 @@ const methodText = (m?: string) => (m ? m.replace(/[_-]+/g, " ").replace(/\b\w/g
 /** A sales receipt that can be viewed and printed right after a sale. It uses the same print styles as the Sales screen. */
 export default function ReceiptModal({ receipt, onClose }: { receipt: ReceiptData; onClose: () => void }) {
   const when = new Date(receipt.date);
+  const [kra, setKra] = useState({ needed: false, signed: false });
+  const blocked = kra.needed && !kra.signed;
   return (
     <div className="sale-detail-overlay" role="dialog" aria-modal="true" aria-label="Sales receipt">
       <div className="sale-detail-dialog" style={{ maxWidth: 560 }}>
         <div className="sale-detail-toolbar no-print">
           <div><h2>Receipt</h2><p>View it, or print a copy for the customer.</p></div>
           <div className="sale-detail-action-buttons">
-            <button type="button" className="sales-view-button" onClick={() => window.print()}><Printer size={15} style={{ verticalAlign: -2, marginRight: 6 }} />Print receipt</button>
+            <button type="button" className="sales-view-button" disabled={blocked} title={blocked ? "KRA has not signed this receipt yet" : undefined} onClick={() => window.print()}><Printer size={15} style={{ verticalAlign: -2, marginRight: 6 }} />Print receipt</button>
             <button type="button" className="sale-detail-close" onClick={onClose}><X size={15} style={{ verticalAlign: -2, marginRight: 4 }} />Close</button>
           </div>
         </div>
@@ -82,6 +88,7 @@ export default function ReceiptModal({ receipt, onClose }: { receipt: ReceiptDat
             {receipt.balanceDue > 0 && <div className="sale-receipt-balance"><span>Balance due</span><strong>{money(receipt.balanceDue)}</strong></div>}
           </div>
           {receipt.notes && <div className="sale-receipt-notes"><strong>Notes:</strong> {receipt.notes}</div>}
+          <EtimsBlock saleId={receipt.saleId} onState={setKra} />
           <footer className="sale-receipt-footer"><p>Thank you for your business.</p><small>Keep this receipt for your records.</small></footer>
         </div>
       </div>
