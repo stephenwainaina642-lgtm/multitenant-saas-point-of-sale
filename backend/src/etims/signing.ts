@@ -192,7 +192,11 @@ export async function etimsStatusForSale(businessId: bigint, saleId: bigint) {
   const rows = await prisma.$queryRaw<{ kind: string; status: string; invoice_no: bigint; kra_rcpt_no: bigint | null; total_rcpt_no: bigint | null; internal_data: string | null; receipt_signature: string | null; sdc_id: string | null; sdc_datetime: Date | null; last_error: string | null }[]>`
     select kind, status, invoice_no, kra_rcpt_no, total_rcpt_no, internal_data, receipt_signature, sdc_id, sdc_datetime, last_error from etims_receipts where sale_id = ${saleId} and business_id = ${businessId}`;
   const shape = (r: (typeof rows)[number] | undefined) => r ? { status: r.status, invoiceNo: Number(r.invoice_no), rcptNo: r.kra_rcpt_no === null ? null : Number(r.kra_rcpt_no), totalRcptNo: r.total_rcpt_no === null ? null : Number(r.total_rcpt_no), internalData: r.internal_data, receiptSignature: r.receipt_signature, sdcId: r.sdc_id, sdcDateTime: r.sdc_datetime, error: r.status === "signed" ? null : r.last_error } : null;
-  return { sale: shape(rows.find((r) => r.kind === "NS")), creditNote: shape(rows.find((r) => r.kind === "NC")) };
+  const [cfg] = await prisma.$queryRaw<{ tin: string | null; bhf_id: string; environment: string; taxpayer_name: string | null }[]>`select tin, bhf_id, environment, taxpayer_name from etims_settings where business_id = ${businessId}`;
+  return {
+    tin: cfg?.tin ?? null, bhfId: cfg?.bhf_id ?? "00", environment: cfg?.environment ?? "sandbox", taxpayerName: cfg?.taxpayer_name ?? null,
+    sale: shape(rows.find((r) => r.kind === "NS")), creditNote: shape(rows.find((r) => r.kind === "NC")),
+  };
 }
 
 /** Retries everything still unsigned for a business, oldest first (sales before their credit notes). */

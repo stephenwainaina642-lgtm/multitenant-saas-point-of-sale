@@ -67,6 +67,7 @@ describe("eTIMS signing of sales and credit notes", () => {
     const id = r.body.data.id as string;
     const st = (await get(`/etims/sales/${id}`, t)).body.data;
     expect(st.sale).toMatchObject({ status: "signed", receiptSignature: expect.stringMatching(/^SIGN/), internalData: expect.stringMatching(/^INTRL/) });
+    expect(st).toMatchObject({ tin: "P051234567Q", bhfId: "00", environment: "sandbox", taxpayerName: "SIGNED SHOP" });
     expect(st.creditNote).toBeNull();
     const edit = await put(`/sales/${id}`, t, { items: [{ productId: pid, quantity: 1, unitPrice: 1000 }] });
     expect(edit.status).toBe(409);

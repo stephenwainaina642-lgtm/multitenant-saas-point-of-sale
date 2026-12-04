@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiRequest } from "./api/client";
 import RecordPaymentForm from "./RecordPaymentForm";
 import Letterhead from "./Letterhead";
+import EtimsBlock from "./EtimsBlock";
 import { useNotify } from "./useNotify";
 import { money } from "./money";
 
@@ -84,6 +85,7 @@ export default function SalesWorkspace() {
   useNotify(error, undefined);
   const [search, setSearch] = useState("");
   const [selectedSale, setSelectedSale] = useState<SaleDetails | null>(null);
+  const [kra, setKra] = useState({ needed: false, signed: false });
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [detailsError, setDetailsError] = useState("");
   const [adjust, setAdjust] = useState<null | "edit" | "void">(null);
@@ -399,7 +401,7 @@ export default function SalesWorkspace() {
                 <p>Review the transaction or print a customer receipt.</p>
               </div>
               <div className="sale-detail-action-buttons">
-                <button type="button" className="sales-view-button" onClick={() => window.print()}>
+                <button type="button" className="sales-view-button" disabled={kra.needed && !kra.signed} title={kra.needed && !kra.signed ? "KRA has not signed this receipt yet" : undefined} onClick={() => window.print()}>
                   Print receipt
                 </button>
                 <button
@@ -604,6 +606,7 @@ export default function SalesWorkspace() {
                 </div>
               )}
 
+              <EtimsBlock saleId={selectedSale.id} copy onState={setKra} />
               <footer className="sale-receipt-footer">
                 <p>Thank you for your business.</p>
                 <small>Keep this receipt for your records.</small>
