@@ -5,6 +5,7 @@ import { can } from "./permissions";
 import { notify } from "./toast";
 import { enqueueSale, setSyncedHandler } from "./salesOutbox";
 import { readOfflineCache, saveOfflineCache } from "./offlineCache";
+import { hasModule } from "./modules";
 import ReceiptModal, { type ReceiptData } from "./ReceiptModal";
 import { Banknote, CreditCard, Globe, Landmark, Minus, Plus, Printer, ReceiptText, RefreshCw, Search, ShoppingBag, Smartphone, Trash2 } from "lucide-react";
 import { checkName, checkPhone, cleanName, cleanPhone, PHONE_PROPS } from "./validation";
@@ -836,7 +837,7 @@ export default function PointOfSaleWorkspace() {
                     )}
                   </div>
                 )}
-                {customerId && online && (
+                {customerId && online && hasModule("layby") && (
                   <div style={{ display: "grid", gap: 4 }}>
                     <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
                       <input type="checkbox" checked={layby} onChange={(e) => setLayby(e.target.checked)} /> Lay-by (hold goods until fully paid)

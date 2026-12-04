@@ -13,7 +13,7 @@ export type LoyaltySettings = { enabled: boolean; spendPerPointCents: bigint; po
 
 export async function loyaltySettings(tx: Tx, businessId: bigint): Promise<LoyaltySettings> {
   const [b] = await tx.$queryRaw<{ enabled: boolean; spend: string; value: string }[]>`
-    select loyalty_enabled as enabled, loyalty_spend_per_point::text as spend, loyalty_point_value::text as value from businesses where id = ${businessId}`;
+    select (loyalty_enabled and 'loyalty' = any(modules)) as enabled, loyalty_spend_per_point::text as spend, loyalty_point_value::text as value from businesses where id = ${businessId}`;
   if (!b) throw new AppError(404, "Business not found");
   return { enabled: b.enabled, spendPerPointCents: decimalToCents(b.spend), pointValueCents: decimalToCents(b.value) };
 }

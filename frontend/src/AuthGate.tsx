@@ -2,6 +2,7 @@ import { money } from "./money";
 import { checkName, cleanName } from "./validation";
 import PasswordInput from "./PasswordInput";
 import { useEffect, useState } from "react";
+import { LegalLinks } from "./legal";
 import { BUSINESS_TYPE_OPTIONS } from "./businessTypes";
 import { apiRequest, SESSION_MARKER } from "./api/client";
 import "./AuthGate.css";
@@ -62,6 +63,7 @@ export default function AuthGate({ onAuthenticated }: Props) {
   const [invitePin, setInvitePin] = useState("");
   const [inviteState, setInviteState] = useState<"none" | "checking" | "ok" | "bad">(joinToken ? "checking" : "none");
   const [openSignup, setOpenSignup] = useState(false);
+  const [acceptTerms, setAcceptTerms] = useState(false);
   const [mode, setMode] = useState<"login" | "register">(joinToken ? "register" : "login");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -150,12 +152,13 @@ export default function AuthGate({ onAuthenticated }: Props) {
 
     try {
       if (mode === "register") {
+        if (!acceptTerms) { setMessage("Please tick the box to accept the Terms of Service and Privacy Policy."); return; }
         const problem = checkName(name, "Your name");
         if (problem) { setMessage(problem); return; }
         if (joinToken && !/^\d{6}$/.test(invitePin.trim())) { setMessage("Enter the 6-digit PIN you were given."); return; }
         const response = await apiRequest<AuthResult>("/auth/register", {
           method: "POST",
-          body: { name, email, password, businessName, businessType, ...(joinToken && { inviteToken: joinToken, invitePin: invitePin.trim() }) },
+          body: { name, email, password, businessName, businessType, acceptTerms: true, ...(joinToken && { inviteToken: joinToken, invitePin: invitePin.trim() }) },
         });
 
         const result = response.data!;
@@ -299,6 +302,13 @@ export default function AuthGate({ onAuthenticated }: Props) {
           {mode === "login" && <p className="auth-forgot"><button type="button" onClick={() => { setMessage(""); setForgotOpen(true); }}>Forgot password?</button></p>}
           {mode === "login" && pinCount > 0 && <p className="auth-forgot"><button type="button" disabled={busy} onClick={openPinSignIn}>No internet? Sign in with your PIN</button></p>}
 
+          {mode === "register" && (
+            <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13, margin: "6px 0 10px" }}>
+              <input type="checkbox" checked={acceptTerms} onChange={(e) => setAcceptTerms(e.target.checked)} style={{ marginTop: 3 }} />
+              <span>I have read and accept the <LegalLinks />.</span>
+            </label>
+          )}
+
           {message && <p className="auth-message">{message}</p>}
 
           <button className="auth-submit" type="submit" disabled={busy || inviteState === "checking" || inviteState === "bad"}>
@@ -316,7 +326,7 @@ export default function AuthGate({ onAuthenticated }: Props) {
         ) : (
           <p className="auth-switch">New business? Sign-up is by invitation. Ask us for your link.</p>
         )}
-        <p className="auth-footer">Secure workspace access for your business.</p>
+        <p className="auth-footer">Secure workspace access for your business. <LegalLinks />.</p>
       </section>
     </main>
   );

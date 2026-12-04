@@ -17,7 +17,7 @@ const num = (cents: bigint) => Number(cents) / 100;
 
 type SettingsRow = { enabled: boolean; tax_map: Record<string, string>; default_item_class: string | null };
 async function settingsRow(businessId: bigint) {
-  const [r] = await prisma.$queryRaw<SettingsRow[]>`select enabled, tax_map, default_item_class from etims_settings where business_id = ${businessId}`;
+  const [r] = await prisma.$queryRaw<SettingsRow[]>`select (enabled and exists (select 1 from businesses where id = ${businessId} and 'etims' = any(modules))) as enabled, tax_map, default_item_class from etims_settings where business_id = ${businessId}`;
   return r ?? null;
 }
 
