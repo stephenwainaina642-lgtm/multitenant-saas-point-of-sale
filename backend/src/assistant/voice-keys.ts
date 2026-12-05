@@ -11,10 +11,18 @@ import { converse, provider } from "./agent.js";
  * Only a hash is stored, so a key is shown once and cannot be recovered; a lost key is revoked and replaced.
  */
 const hash = (key: string) => createHash("sha256").update(key).digest("hex");
+/** The voice assistant is for the business owner only, and only where the platform team has switched the module on. */
+async function ownerAndModules(businessId: bigint, userId: bigint, needModule = true) {
+  const [b] = await prisma.$queryRaw<{ owner: bigint | null; modules: string[] }[]>`select owner_user_id as owner, modules from businesses where id = ${businessId}`;
+  if (!b || b.owner === null || b.owner !== userId) throw new AppError(403, "Only the business owner can use the voice assistant.");
+  if (needModule && !b.modules.includes("assistant")) throw new AppError(403, "The voice assistant is not switched on for this business. Contact support to add it.");
+  return new Set(b.modules);
+}
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function createKey(businessId: bigint, userId: bigint, labelRaw: unknown, canActRaw?: unknown) {
   const canAct = canActRaw === true;
+  await ownerAndModules(businessId, userId);
   const label = typeof labelRaw === "string" ? labelRaw.trim() : "";
   if (!label) throw new AppError(400, "Give this key a name, for example My iPhone");
   if (label.length > 60) throw new AppError(400, "The name is too long (60 characters at most)");
@@ -26,12 +34,14 @@ export async function createKey(businessId: bigint, userId: bigint, labelRaw: un
 }
 
 export async function listKeys(businessId: bigint, userId: bigint) {
+  await ownerAndModules(businessId, userId, false);
   const rows = await prisma.$queryRaw<{ id: string; label: string; hint: string; created_at: Date; last_used_at: Date | null; revoked_at: Date | null; can_act: boolean }[]>`
     select public_id::text as id, label, hint, created_at, last_used_at, revoked_at, can_act from assistant_keys where business_id = ${businessId} and user_id = ${userId} order by created_at desc limit 50`;
   return rows.map((r) => ({ id: r.id, label: r.label, hint: r.hint, createdAt: r.created_at, lastUsedAt: r.last_used_at, revoked: r.revoked_at !== null, canAct: r.can_act }));
 }
 
 export async function revokeKey(businessId: bigint, userId: bigint, publicId: string) {
+  await ownerAndModules(businessId, userId, false);
   if (!UUID.test(publicId)) throw new AppError(404, "Key not found");
   const n = await prisma.$executeRaw`update assistant_keys set revoked_at = now() where public_id = ${publicId}::uuid and business_id = ${businessId} and user_id = ${userId} and revoked_at is null`;
   if (!n) throw new AppError(404, "Key not found");
@@ -69,13 +79,14 @@ export async function voiceAsk(keyRaw: unknown, question: unknown) {
   if (!m) throw new AppError(403, "This key no longer has access");
   const perms = resolvePermissions(m.role.name, m.role.permissions, m.business.ownerUserId === k.user_id);
   if (!perms.has("reports.view")) throw new AppError(403, "This person can no longer see reports");
+  const modules = await ownerAndModules(k.business_id, k.user_id);
   await prisma.$executeRaw`update assistant_keys set last_used_at = now() where id = ${k.id}`;
   let aiNote = "";
   if (provider()) {
     if (typeof question !== "string" || !question.trim()) throw new AppError(400, "Say something first");
     try {
       const branchId = m.branchId ?? null;
-      const r = await converse({ businessId: k.business_id, userId: k.user_id, keyId: String(k.id), canAct: k.can_act, perms, branchId, canSeeAllBranches: perms.has("branches.all") }, question);
+      const r = await converse({ businessId: k.business_id, userId: k.user_id, keyId: String(k.id), canAct: k.can_act, modules, perms, branchId, canSeeAllBranches: perms.has("branches.all") }, question);
       return { speech: r.speech, answer: { intent: r.pending ? "confirm" : "chat", title: "Ask nexaPOS", answer: r.speech } as Answer };
     } catch (e) {
       if (e instanceof AppError && e.status < 500 && e.status !== 503) throw e;

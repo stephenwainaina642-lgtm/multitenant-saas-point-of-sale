@@ -13,10 +13,12 @@ delete process.env.ANTHROPIC_API_KEY;
 type Part = { text?: string; functionCall?: { name: string; args: Record<string, unknown> } };
 let script: Part[][] = [];
 let modelCalls = 0;
+let bodies: any[] = [];
 const realFetch = globalThis.fetch;
 const fake = vi.fn(async (url: any, init?: any) => {
   if (!String(url).includes("generativelanguage.googleapis.com")) return realFetch(url, init);
   modelCalls++;
+  try { bodies.push(JSON.parse(init.body)); } catch { /* not json */ }
   const parts = script.shift() ?? [{ text: "Sorry." }];
   return new Response(JSON.stringify({ candidates: [{ content: { parts } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
 });
@@ -24,7 +26,7 @@ const fake = vi.fn(async (url: any, init?: any) => {
 describe("conversational assistant (pretend AI)", () => {
   let t: Tenant, unga = "", sugar = "", fromBranch = "", toBranch = "";
   let converse: typeof import("../../src/assistant/agent.js").converse;
-  const ctx = (over: Record<string, unknown> = {}, id = "k1") => ({ businessId: BigInt(t.businessId), userId: BigInt(t.userId), keyId: id, canAct: true, perms: new Set(["sales.create", "inventory.adjust", "stock.transfer", "reports.view"]), branchId: null, canSeeAllBranches: true, ...over });
+  const ctx = (over: Record<string, unknown> = {}, id = "k1") => ({ businessId: BigInt(t.businessId), userId: BigInt(t.userId), keyId: id, canAct: true, modules: new Set(["purchasing", "documents", "assistant"]), perms: new Set(["sales.create", "inventory.adjust", "stock.transfer", "reports.view", "expenses.manage", "customers.manage", "products.manage", "payments.create"]), branchId: null, canSeeAllBranches: true, ...over });
   const stock = async (id: string) => Number((await query<any>(`select stock_quantity::float as q from products where public_id = $1::uuid`, [id]))[0].q);
   const salesCount = async () => Number((await query<any>(`select count(*)::int as n from sales where business_id = $1`, [t.businessId]))[0].n);
 
@@ -107,6 +109,84 @@ describe("conversational assistant (pretend AI)", () => {
     expect((await converse(ctx({}, "k4"), "sell one unga on credit")).speech).toBe("Who is it for?");
     script = [[{ functionCall: { name: "propose_sale", args: { items: [{ productId: "x'; drop table products;--", quantity: 1 }], paymentMethod: "cash" } } }], [{ text: "Which product?" }]];
     expect((await converse(ctx({}, "k4"), "sell something")).speech).toBe("Which product?");
+  });
+
+  // What the last tool returned to the (pretend) AI.
+  const toolResult = () => {
+    const last = bodies[bodies.length - 1];
+    const part = last.contents[last.contents.length - 1].parts[0].functionResponse;
+    return part.response.result as any;
+  };
+  const useTool = async (name: string, args: Record<string, unknown>, c = ctx({}, `kt-${name}`)) => {
+    bodies = [];
+    script = [[{ functionCall: { name, args } }], [{ text: "ok" }]];
+    await converse(c, `run ${name}`);
+    return toolResult();
+  };
+
+  it("reads sales, receipts, customers, expenses, staff, stock and the audit trail", async () => {
+    const cust = (await post("/customers", t, { name: "Mama Njeri", phone: "0711000000" })).body.data.id;
+    const sale = (await post("/sales", t, { customerId: cust, items: [{ productId: sugar, quantity: 3, unitPrice: 100 }], amountPaid: 100, paymentMethod: "cash" })).body.data;
+    await post("/expenses", t, { category: "Rent", amount: 5000, paymentMethod: "cash" });
+    const sales = await useTool("recent_sales", {});
+    expect(sales.sales.length).toBeGreaterThan(0);
+    expect(sales.sales.some((x: any) => x.customer === "Mama Njeri" && x.total === 300)).toBe(true);
+    const det = await useTool("sale_details", { receiptNumber: sale.receiptNumber });
+    expect(det).toMatchObject({ total: 300, paid: 100, stillOwed: 200, customer: "Mama Njeri" });
+    expect(det.items[0]).toMatchObject({ name: "Sugar", q: 3 });
+    expect((await useTool("sale_details", { receiptNumber: "NOPE-1" })).error).toMatch(/No sale/);
+    expect(await useTool("customer_details", { customerId: cust })).toMatchObject({ name: "Mama Njeri", owes: 200 });
+    expect((await useTool("list_expenses", {})).total).toBe(5000);
+    expect((await useTool("sales_by_staff", {})).staff.length).toBeGreaterThan(0);
+    expect((await useTool("stock_by_branch", { productId: sugar })).branches.length).toBeGreaterThan(0);
+    expect((await useTool("stock_history", { productId: sugar })).movements.length).toBeGreaterThan(0);
+    expect((await useTool("list_employees", {})).employees.length).toBeGreaterThan(0);
+    expect((await useTool("audit_trail", {})).events).toBeDefined();
+    expect((await useTool("suppliers_owed", {})).suppliers).toEqual([]);
+    expect((await useTool("unpaid_invoices", {})).invoices).toEqual([]);
+    // A module that is off hides its tools: the AI is told it is not switched on.
+    expect((await useTool("suppliers_owed", {}, ctx({ modules: new Set(["assistant"]) }, "kt-off"))).error).toMatch(/not switched on/);
+  });
+
+  it("records an expense, a customer, a product and a price change only after yes", async () => {
+    const run = async (name: string, args: Record<string, unknown>, id: string) => {
+      script = [[{ functionCall: { name, args } }]];
+      const r = await converse(ctx({}, id), `do ${name}`);
+      expect(r.speech).toMatch(/Say yes to confirm/);
+      return r;
+    };
+    const exp0 = Number((await query<any>(`select count(*)::int as n from expenses where business_id = $1`, [t.businessId]))[0].n);
+    await run("propose_expense", { category: "Transport", amount: 1200, paymentMethod: "mpesa" }, "e1");
+    expect(Number((await query<any>(`select count(*)::int as n from expenses where business_id = $1`, [t.businessId]))[0].n)).toBe(exp0);
+    expect((await converse(ctx({}, "e1"), "yes")).speech).toMatch(/^Done/);
+    expect(Number((await query<any>(`select count(*)::int as n from expenses where business_id = $1 and category = 'Transport'`, [t.businessId]))[0].n)).toBe(1);
+
+    await run("propose_new_customer", { name: "Baba Otieno", phone: "0722000000" }, "e2");
+    await converse(ctx({}, "e2"), "yes");
+    expect((await query<any>(`select phone from customers where business_id = $1 and name = 'Baba Otieno'`, [t.businessId]))[0].phone).toBe("0722000000");
+
+    await run("propose_price_change", { productId: sugar, sellingPrice: 120 }, "e3");
+    await converse(ctx({}, "e3"), "yes");
+    expect(Number((await query<any>(`select selling_price::float as p from products where public_id = $1::uuid`, [sugar]))[0].p)).toBe(120);
+
+    await run("propose_new_product", { name: "Rice 1kg", sellingPrice: 250, costPrice: 200, openingStock: 12 }, "e4");
+    await converse(ctx({}, "e4"), "yes");
+    expect(Number((await query<any>(`select stock_quantity::float as q from products where business_id = $1 and name = 'Rice 1kg'`, [t.businessId]))[0].q)).toBe(12);
+
+    // A role without the permission cannot even prepare it.
+    script = [[{ functionCall: { name: "propose_expense", args: { category: "X", amount: 5 } } }], [{ text: "Not allowed." }]];
+    expect((await converse(ctx({ perms: new Set(["reports.view"]) }, "e5"), "add expense")).speech).toBe("Not allowed.");
+  });
+
+  it("receives a customer's payment against their oldest unpaid sales", async () => {
+    const [c] = await query<any>(`select public_id::text as id, balance::float as b from customers where business_id = $1 and name = 'Mama Njeri'`, [t.businessId]);
+    expect(c.b).toBe(200);
+    script = [[{ functionCall: { name: "propose_customer_payment", args: { customerId: c.id, amount: 500 } } }], [{ text: "She only owes 200." }]];
+    expect((await converse(ctx({}, "p1"), "Mama Njeri paid 500")).speech).toBe("She only owes 200.");
+    script = [[{ functionCall: { name: "propose_customer_payment", args: { customerId: c.id, amount: 150 } } }]];
+    expect((await converse(ctx({}, "p2"), "Mama Njeri paid 150")).speech).toMatch(/Receive 150 shillings cash from Mama Njeri, who owes 200 shillings\. That leaves 50 shillings/);
+    expect((await converse(ctx({}, "p2"), "yes")).speech).toMatch(/^Done\. 150 shillings received/);
+    expect(Number((await query<any>(`select balance::float as b from customers where public_id = $1::uuid`, [c.id]))[0].b)).toBe(50);
   });
 
   it("falls back to the next model when Google says a model is not available", async () => {

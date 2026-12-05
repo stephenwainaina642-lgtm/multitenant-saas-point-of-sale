@@ -9,7 +9,7 @@ import type { NextFunction, Response } from "express";
 export const PACKAGES = ["retail", "hotel"] as const;
 export type PackageName = (typeof PACKAGES)[number];
 
-export const MODULES = ["tables", "rooms", "purchasing", "documents", "layby", "loyalty", "etims", "pharmacy"] as const;
+export const MODULES = ["tables", "rooms", "purchasing", "documents", "layby", "loyalty", "etims", "pharmacy", "assistant"] as const;
 export type ModuleName = (typeof MODULES)[number];
 
 export const MODULE_INFO: Record<ModuleName, { label: string; covers: string }> = {
@@ -21,6 +21,7 @@ export const MODULE_INFO: Record<ModuleName, { label: string; covers: string }> 
   loyalty: { label: "Loyalty points", covers: "Customers earn points on purchases and spend them as a discount" },
   etims: { label: "KRA eTIMS", covers: "Signed KRA receipts and credit notes, item and stock reporting, X, Z and PLU reports" },
   pharmacy: { label: "Pharmacy", covers: "Drug details, batches and expiry, prescription-only items, dispensing register and SHA claim export" },
+  assistant: { label: "AI voice assistant", covers: "The owner talks to the shop by voice: asks anything about the business, and records sales, stock moves, expenses and payments after a spoken yes" },
 };
 
 export const PACKAGE_INFO: Record<PackageName, { label: string; modules: ModuleName[] }> = {
