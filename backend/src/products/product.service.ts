@@ -208,3 +208,37 @@ export async function deleteBusinessProduct(
     isActive: deletedProduct.isActive,
   };
 }
+
+
+/** EAN-13 check digit for the first 12 digits. */
+const eanCheck = (d12: string) => {
+  let sum = 0;
+  for (let i = 0; i < 12; i++) sum += Number(d12[i]) * (i % 2 === 0 ? 1 : 3);
+  return String((10 - (sum % 10)) % 10);
+};
+
+/**
+ * Gives each chosen product that has no barcode its own in-store EAN-13 (starts with 20, the range reserved for shop use,
+ * so it can never clash with a manufacturer's code). Products that already have a barcode are left alone.
+ */
+export async function assignBarcodes(businessId: string, publicIds: unknown) {
+  if (!Array.isArray(publicIds) || publicIds.length === 0 || publicIds.length > 500) throw new AppError(400, "Choose between 1 and 500 products");
+  const ids = publicIds.map((id) => requirePublicId(String(id), "A valid product ID is required"));
+  const biz = BigInt(businessId);
+  const rows = await prisma.product.findMany({ where: { publicId: { in: ids }, businessId: biz, isActive: true, barcode: null }, select: { id: true, publicId: true } });
+  const out: { id: string; barcode: string }[] = [];
+  for (const r of rows) {
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const d12 = "20" + String(Math.floor(Math.random() * 1e10)).padStart(10, "0");
+      const code = d12 + eanCheck(d12);
+      try {
+        const n = await prisma.$executeRaw`update products set barcode = ${code}, updated_at = now() where id = ${r.id} and business_id = ${biz} and barcode is null`;
+        if (n) out.push({ id: r.publicId, barcode: code });
+        break;
+      } catch (e) {
+        if ((e as { code?: string }).code !== "P2010" && (e as { code?: string }).code !== "P2002") throw e; // a clash with another code: try a new number
+      }
+    }
+  }
+  return { assigned: out, skipped: ids.length - out.length };
+}

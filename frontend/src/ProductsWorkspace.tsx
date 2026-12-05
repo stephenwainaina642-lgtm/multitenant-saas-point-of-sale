@@ -7,6 +7,7 @@ import { TaxClassOptions, useTaxRates } from "./taxRates";
 import { useNotify } from "./useNotify";
 import { money } from "./money";
 import BarcodeScanner from "./BarcodeScanner";
+import LabelsPanel from "./LabelsPanel";
 
 type Product = {
   id: string;
@@ -384,6 +385,7 @@ export default function ProductsWorkspace() {
       <CategoriesPanel categories={categories} starter={starter} onChanged={categoriesChanged} />
       {can("products.manage") && <ImportPanel kind="products" onImported={() => void loadProducts()} />}
       {can("products.manage") && <ImportPanel kind="prices" existing={products} onImported={() => void loadProducts()} />}
+      {can("products.manage") && <LabelsPanel products={products} onChanged={() => void loadProducts()} />}
       <article className="panel" style={{ padding: 24 }}>
         <div className="panel-heading">
           <div>
