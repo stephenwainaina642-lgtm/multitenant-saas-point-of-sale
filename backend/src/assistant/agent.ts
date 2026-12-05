@@ -184,7 +184,7 @@ type Reply = { text: string; calls: { id: string; name: string; args: Json }[] }
 
 async function post(url: string, headers: Record<string, string>, body: unknown): Promise<Json> {
   const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(25_000) });
-  if (!r.ok) throw new Error(`model ${r.status}`);
+  if (!r.ok) { const body = (await r.text().catch(() => "")).slice(0, 300); throw new Error(`model ${r.status}: ${body}`); }
   return (await r.json()) as Json;
 }
 

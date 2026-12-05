@@ -92,7 +92,7 @@
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, j: j }; }); })
       .then(function (r) {
         clearTimeout(slow);
-        if (r.status === 200 && r.j.speech) return say(r.j.speech);
+        if (r.status === 200 && r.j.speech) { if (r.j.note) { answerEl.textContent = r.j.note; talking = false; } return say(r.j.speech); }
         if (r.status === 401) { talking = false; try { localStorage.removeItem(KEY_NAME); } catch (e) {} showSetup(); return say("This voice key is not valid. Paste a new one."); }
         say(r.j.message || "Something went wrong. Try again.");
       })

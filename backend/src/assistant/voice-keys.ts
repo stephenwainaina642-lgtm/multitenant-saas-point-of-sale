@@ -70,6 +70,7 @@ export async function voiceAsk(keyRaw: unknown, question: unknown) {
   const perms = resolvePermissions(m.role.name, m.role.permissions, m.business.ownerUserId === k.user_id);
   if (!perms.has("reports.view")) throw new AppError(403, "This person can no longer see reports");
   await prisma.$executeRaw`update assistant_keys set last_used_at = now() where id = ${k.id}`;
+  let aiNote = "";
   if (provider()) {
     if (typeof question !== "string" || !question.trim()) throw new AppError(400, "Say something first");
     try {
@@ -79,8 +80,10 @@ export async function voiceAsk(keyRaw: unknown, question: unknown) {
     } catch (e) {
       if (e instanceof AppError && e.status < 500 && e.status !== 503) throw e;
       // The AI service is down or out of quota: the built-in question matcher still answers the usual questions.
+      console.error("[assistant] AI call failed, using the built-in matcher:", e instanceof Error ? e.message : e);
+      aiNote = "The AI did not answer, so this is the basic assistant. Check the Render logs for '[assistant]'.";
     }
-  }
+  } else aiNote = "The AI is not switched on: the server has no GEMINI_API_KEY or ANTHROPIC_API_KEY.";
   const a = await ask(k.business_id, question);
-  return { speech: speechOf(a), answer: a };
+  return { speech: speechOf(a), answer: a, aiNote };
 }
