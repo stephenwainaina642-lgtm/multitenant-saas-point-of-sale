@@ -6,6 +6,7 @@ import { apiRequest } from "./api/client";
 import { TaxClassOptions, useTaxRates } from "./taxRates";
 import { useNotify } from "./useNotify";
 import { money } from "./money";
+import BarcodeScanner from "./BarcodeScanner";
 
 type Product = {
   id: string;
@@ -54,6 +55,7 @@ export default function ProductsWorkspace() {
   const [editName, setEditName] = useState("");
   const [editSku, setEditSku] = useState("");
   const [editBarcode, setEditBarcode] = useState("");
+  const [scanFor, setScanFor] = useState<"new" | "edit" | null>(null);
   const [editDescription, setEditDescription] = useState("");
   const [editCostPrice, setEditCostPrice] = useState("");
   const [editSellingPrice, setEditSellingPrice] = useState("");
@@ -521,7 +523,10 @@ export default function ProductsWorkspace() {
               </label>
               <label style={labelStyle}>
                 Barcode
-                <input style={{ ...fieldStyle, marginTop: 6 }} value={editBarcode} onChange={(event) => setEditBarcode(event.target.value)} />
+                <span style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                  <input style={{ ...fieldStyle, flex: 1, minWidth: 0 }} value={editBarcode} onChange={(event) => setEditBarcode(event.target.value)} />
+                  <button type="button" className="button-secondary" onClick={() => setScanFor("edit")}>Scan</button>
+                </span>
               </label>
               <label style={labelStyle}>
                 Cost price (KSh) *
@@ -586,7 +591,10 @@ export default function ProductsWorkspace() {
             </label>
             <label style={labelStyle}>
               Barcode
-              <input style={{ ...fieldStyle, marginTop: 6 }} value={barcode} onChange={(event) => setBarcode(event.target.value)} />
+              <span style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                <input style={{ ...fieldStyle, flex: 1, minWidth: 0 }} value={barcode} onChange={(event) => setBarcode(event.target.value)} />
+                <button type="button" className="button-secondary" onClick={() => setScanFor("new")}>Scan</button>
+              </span>
             </label>
             <label style={labelStyle}>
               Cost price (KSh) *
@@ -629,6 +637,13 @@ export default function ProductsWorkspace() {
           </div>
         </form>
       </article>
+      )}
+      {scanFor && (
+        <BarcodeScanner
+          title="Scan the product's barcode"
+          onScan={(code) => { (scanFor === "new" ? setBarcode : setEditBarcode)(code.trim()); return { ok: true, text: `Barcode ${code.trim()} captured` }; }}
+          onClose={() => setScanFor(null)}
+        />
       )}
     </section>
   );
