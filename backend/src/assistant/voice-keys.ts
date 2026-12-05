@@ -3,6 +3,7 @@ import prisma from "../lib/prisma.js";
 import { AppError } from "../lib/errors.js";
 import { resolvePermissions } from "../auth/permissions.js";
 import { ask, type Answer } from "./assistant.js";
+import { converse, provider } from "./agent.js";
 
 /**
  * Voice keys: a long secret a person puts in their phone's assistant (an iPhone Shortcut, an Android voice app).
@@ -12,21 +13,22 @@ import { ask, type Answer } from "./assistant.js";
 const hash = (key: string) => createHash("sha256").update(key).digest("hex");
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export async function createKey(businessId: bigint, userId: bigint, labelRaw: unknown) {
+export async function createKey(businessId: bigint, userId: bigint, labelRaw: unknown, canActRaw?: unknown) {
+  const canAct = canActRaw === true;
   const label = typeof labelRaw === "string" ? labelRaw.trim() : "";
   if (!label) throw new AppError(400, "Give this key a name, for example My iPhone");
   if (label.length > 60) throw new AppError(400, "The name is too long (60 characters at most)");
   const [n] = await prisma.$queryRaw<{ n: number }[]>`select count(*)::int as n from assistant_keys where business_id = ${businessId} and user_id = ${userId} and revoked_at is null`;
   if (n!.n >= 5) throw new AppError(409, "You already have 5 active voice keys. Revoke one you no longer use first.");
   const key = `nxv_${randomBytes(24).toString("base64url")}`;
-  const [row] = await prisma.$queryRaw<{ id: string }[]>`insert into assistant_keys (business_id, user_id, label, key_hash, hint) values (${businessId}, ${userId}, ${label}, ${hash(key)}, ${key.slice(-4)}) returning public_id::text as id`;
-  return { id: row!.id, label, key, hint: key.slice(-4) };
+  const [row] = await prisma.$queryRaw<{ id: string }[]>`insert into assistant_keys (business_id, user_id, label, key_hash, hint, can_act) values (${businessId}, ${userId}, ${label}, ${hash(key)}, ${key.slice(-4)}, ${canAct}) returning public_id::text as id`;
+  return { id: row!.id, label, key, hint: key.slice(-4), canAct };
 }
 
 export async function listKeys(businessId: bigint, userId: bigint) {
-  const rows = await prisma.$queryRaw<{ id: string; label: string; hint: string; created_at: Date; last_used_at: Date | null; revoked_at: Date | null }[]>`
-    select public_id::text as id, label, hint, created_at, last_used_at, revoked_at from assistant_keys where business_id = ${businessId} and user_id = ${userId} order by created_at desc limit 50`;
-  return rows.map((r) => ({ id: r.id, label: r.label, hint: r.hint, createdAt: r.created_at, lastUsedAt: r.last_used_at, revoked: r.revoked_at !== null }));
+  const rows = await prisma.$queryRaw<{ id: string; label: string; hint: string; created_at: Date; last_used_at: Date | null; revoked_at: Date | null; can_act: boolean }[]>`
+    select public_id::text as id, label, hint, created_at, last_used_at, revoked_at, can_act from assistant_keys where business_id = ${businessId} and user_id = ${userId} order by created_at desc limit 50`;
+  return rows.map((r) => ({ id: r.id, label: r.label, hint: r.hint, createdAt: r.created_at, lastUsedAt: r.last_used_at, revoked: r.revoked_at !== null, canAct: r.can_act }));
 }
 
 export async function revokeKey(businessId: bigint, userId: bigint, publicId: string) {
@@ -56,7 +58,7 @@ export function speechOf(a: Answer): string {
 export async function voiceAsk(keyRaw: unknown, question: unknown) {
   const key = typeof keyRaw === "string" ? keyRaw.trim() : "";
   if (!/^nxv_[A-Za-z0-9_-]{20,80}$/.test(key)) throw new AppError(401, "Voice key is missing or not valid");
-  const [k] = await prisma.$queryRaw<{ id: bigint; business_id: bigint; user_id: bigint }[]>`select id, business_id, user_id from assistant_keys where key_hash = ${hash(key)} and revoked_at is null`;
+  const [k] = await prisma.$queryRaw<{ id: bigint; business_id: bigint; user_id: bigint; can_act: boolean }[]>`select id, business_id, user_id, can_act from assistant_keys where key_hash = ${hash(key)} and revoked_at is null`;
   if (!k) throw new AppError(401, "Voice key is missing or not valid");
   if (limited(String(k.id))) throw new AppError(429, "Too many questions. Wait a minute and try again.");
   // The person must still belong to the business, with a role that can see reports.
@@ -68,6 +70,17 @@ export async function voiceAsk(keyRaw: unknown, question: unknown) {
   const perms = resolvePermissions(m.role.name, m.role.permissions, m.business.ownerUserId === k.user_id);
   if (!perms.has("reports.view")) throw new AppError(403, "This person can no longer see reports");
   await prisma.$executeRaw`update assistant_keys set last_used_at = now() where id = ${k.id}`;
+  if (provider()) {
+    if (typeof question !== "string" || !question.trim()) throw new AppError(400, "Say something first");
+    try {
+      const branchId = m.branchId ?? null;
+      const r = await converse({ businessId: k.business_id, userId: k.user_id, keyId: String(k.id), canAct: k.can_act, perms, branchId, canSeeAllBranches: perms.has("branches.all") }, question);
+      return { speech: r.speech, answer: { intent: r.pending ? "confirm" : "chat", title: "Ask nexaPOS", answer: r.speech } as Answer };
+    } catch (e) {
+      if (e instanceof AppError && e.status < 500 && e.status !== 503) throw e;
+      // The AI service is down or out of quota: the built-in question matcher still answers the usual questions.
+    }
+  }
   const a = await ask(k.business_id, question);
   return { speech: speechOf(a), answer: a };
 }
