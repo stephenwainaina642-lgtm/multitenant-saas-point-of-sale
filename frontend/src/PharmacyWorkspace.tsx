@@ -161,9 +161,11 @@ export default function PharmacyWorkspace() {
         {tab === "claims" && (<>
           <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", marginBottom: 12 }}>
             {(["pending", "submitted", "paid", "rejected"] as const).map((k) => (
-              <button key={k} type="button" className={claimFilter === k ? "button-primary" : "button-secondary"} onClick={() => setClaimFilter(claimFilter === k ? "" : k)} style={{ textAlign: "left" }}>
-                <div style={{ fontSize: 12, textTransform: "capitalize" }}>{k === "pending" ? "To submit" : k === "submitted" ? "Waiting for SHA" : k}</div>
-                <strong>KSh {(totals[k]?.amount ?? 0).toLocaleString("en-KE")}</strong> <span style={{ fontSize: 12 }}>({totals[k]?.count ?? 0})</span>
+              <button key={k} type="button" className={claimFilter === k ? "button-primary" : "button-secondary"} onClick={() => setClaimFilter(claimFilter === k ? "" : k)} aria-pressed={claimFilter === k}
+                style={{ display: "grid", gap: 4, justifyItems: "start", textAlign: "left", height: "auto", minHeight: 0, padding: "10px 14px", whiteSpace: "normal", lineHeight: 1.3 }}>
+                <span style={{ fontSize: 12, fontWeight: 500, textTransform: "capitalize" }}>{k === "pending" ? "To submit" : k === "submitted" ? "Waiting for SHA" : k}</span>
+                <strong style={{ fontSize: 16 }}>KSh {(totals[k]?.amount ?? 0).toLocaleString("en-KE")}</strong>
+                <span style={{ fontSize: 12, fontWeight: 500 }}>{totals[k]?.count ?? 0} {(totals[k]?.count ?? 0) === 1 ? "claim" : "claims"}</span>
               </button>
             ))}
           </div>

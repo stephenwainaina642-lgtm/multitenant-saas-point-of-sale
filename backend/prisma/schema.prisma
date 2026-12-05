@@ -330,6 +330,8 @@ model Customer {
   email       String?  @db.VarChar(255)
   address     String?
   taxNumber   String?  @map("tax_number") @db.VarChar(100)
+  /// Pharmacy: the customer's SHA member number (read and written with raw SQL, see customers/customer.service.ts).
+  shaMemberNo String?  @map("sha_member_no") @db.VarChar(60)
   creditLimit Decimal  @default(0) @map("credit_limit") @db.Decimal(12, 2)
   balance     Decimal  @default(0) @db.Decimal(12, 2)
   loyaltyPoints Int    @default(0) @map("loyalty_points")

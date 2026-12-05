@@ -9,8 +9,11 @@ const MAX_CENTS = 999_999_999_999n;
 
 export type CustomerData = {
   name?: unknown; phone?: unknown; email?: unknown; address?: unknown;
-  notes?: unknown; taxNumber?: unknown; creditLimit?: unknown;
+  notes?: unknown; taxNumber?: unknown; creditLimit?: unknown; shaMemberNo?: unknown;
 };
+
+/** SHA numbers ride beside the parsed fields: that column is handled with raw SQL, not the generated client. */
+const shaPending = new WeakMap<object, string | null>();
 
 function text(value: unknown, field: string, max: number): string | null {
   if (value === undefined || value === null) return null;
@@ -42,12 +45,23 @@ function parse(data: CustomerData, partial: boolean) {
     if (pin && !/^[A-Z][0-9]{9}[A-Z]$/.test(pin)) throw new AppError(400, "KRA PIN must be a letter, 9 digits and a letter, like A123456789B");
     out.taxNumber = pin;
   }
+  if (data.shaMemberNo !== undefined) {
+    const sha = text(data.shaMemberNo, "SHA member number", 60)?.replace(/\s+/g, "").toUpperCase() ?? null;
+    if (sha && !/^[A-Z0-9/-]{4,60}$/.test(sha)) throw new AppError(400, "SHA member number can only have letters, digits, / and -");
+    shaPending.set(out, sha);
+  }
   if (data.creditLimit !== undefined) {
     const cents = parseMoney(data.creditLimit, "Credit limit");
     if (cents < 0n || cents > MAX_CENTS) throw new AppError(400, "Credit limit is out of range");
     out.creditLimit = centsToString(cents);
   }
   return out;
+}
+
+async function shaOf(businessId: string, ids: string[]) {
+  if (ids.length === 0) return new Map<string, string | null>();
+  const rows = await prisma.$queryRaw<{ id: string; sha: string | null }[]>`select public_id::text as id, sha_member_no as sha from customers where business_id = ${BigInt(businessId)} and public_id = any(${ids}::uuid[])`;
+  return new Map(rows.map((r) => [r.id, r.sha]));
 }
 
 function format(r: {
@@ -58,7 +72,7 @@ function format(r: {
   return {
     id: r.publicId, name: r.name, phone: r.phone, email: r.email, address: r.address,
     notes: r.notes, taxNumber: r.taxNumber, balance: r.balance.toFixed(2), creditLimit: r.creditLimit.toFixed(2),
-    isActive: r.isActive, createdAt: r.createdAt,
+    isActive: r.isActive, createdAt: r.createdAt, shaMemberNo: null as string | null,
   };
 }
 
@@ -76,18 +90,24 @@ export async function getBusinessCustomers(businessId: string) {
     where: { businessId: BigInt(businessId), isActive: true },
     orderBy: { createdAt: "desc" },
   });
-  return rows.map(format);
+  const sha = await shaOf(businessId, rows.map((r) => r.publicId));
+  return rows.map((r) => ({ ...format(r), shaMemberNo: sha.get(r.publicId) ?? null }));
 }
 
 export async function createBusinessCustomer(businessId: string, data: CustomerData) {
   const fields = parse(data, false) as any;
-  return format(await prisma.customer.create({ data: { ...fields, businessId: BigInt(businessId) } }));
+  const created = await prisma.customer.create({ data: { ...fields, businessId: BigInt(businessId) } });
+  const sha = shaPending.get(fields) ?? null;
+  if (sha) await prisma.$executeRaw`update customers set sha_member_no = ${sha} where id = ${created.id}`;
+  return { ...format(created), shaMemberNo: sha };
 }
 
 export async function updateBusinessCustomer(businessId: string, idText: string, data: CustomerData) {
   const row = await findOwn(businessId, idText);
   const fields = parse(data, true) as any;
-  return format(await prisma.customer.update({ where: { id: row.id }, data: fields }));
+  const updated = await prisma.customer.update({ where: { id: row.id }, data: fields });
+  if (shaPending.has(fields)) await prisma.$executeRaw`update customers set sha_member_no = ${shaPending.get(fields) ?? null} where id = ${row.id}`;
+  return { ...format(updated), shaMemberNo: (await shaOf(businessId, [updated.publicId])).get(updated.publicId) ?? null };
 }
 
 export async function deleteBusinessCustomer(businessId: string, idText: string) {

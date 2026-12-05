@@ -24,6 +24,9 @@ export type ReceiptData = {
   balanceDue: number;
   paymentMethod?: string;
   paymentReference?: string | null;
+  /** Pharmacy: the part of the total SHA pays, and the patient's member number (printed masked). */
+  shaCover?: number;
+  shaMemberNo?: string | null;
   notes?: string | null;
   /** Loyalty points for this sale; filled in when the server confirms it. */
   loyalty?: { earned: number; redeemed: number; balance: number } | null;
@@ -80,7 +83,14 @@ export default function ReceiptModal({ receipt, onClose }: { receipt: ReceiptDat
             {receipt.discount > 0 && <div><span>Discount</span><strong>{money(receipt.discount)}</strong></div>}
             {receipt.tax > 0 && <div><span>{receipt.pricesIncludeVat ? "VAT (included in total)" : "Tax"}</span><strong>{money(receipt.tax)}</strong></div>}
             <div className="sale-receipt-grand-total"><span>Total</span><strong>{money(receipt.total)}</strong></div>
-            <div><span>Amount paid{receipt.paymentMethod ? ` (${methodText(receipt.paymentMethod)})` : ""}</span><strong>{money(receipt.amountPaid)}</strong></div>
+            {receipt.shaCover && receipt.shaCover > 0 ? (
+              <>
+                <div><span>Covered by SHA{receipt.shaMemberNo ? ` (no. ending ${receipt.shaMemberNo.slice(-4)})` : ""}</span><strong>{money(receipt.shaCover)}</strong></div>
+                <div><span>Paid by patient{receipt.paymentMethod && receipt.amountPaid - receipt.shaCover > 0 ? ` (${methodText(receipt.paymentMethod)})` : ""}</span><strong>{money(receipt.amountPaid - receipt.shaCover)}</strong></div>
+              </>
+            ) : (
+              <div><span>Amount paid{receipt.paymentMethod ? ` (${methodText(receipt.paymentMethod)})` : ""}</span><strong>{money(receipt.amountPaid)}</strong></div>
+            )}
             {receipt.paymentReference && <div><span>Reference</span><strong>{receipt.paymentReference}</strong></div>}
             {receipt.loyalty && (receipt.loyalty.earned > 0 || receipt.loyalty.redeemed > 0) && (
               <div className="sale-receipt-balance"><span>Loyalty points</span><strong>{receipt.loyalty.redeemed > 0 ? `used ${receipt.loyalty.redeemed}, ` : ""}earned {receipt.loyalty.earned}, balance {receipt.loyalty.balance}</strong></div>

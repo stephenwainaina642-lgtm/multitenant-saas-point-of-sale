@@ -39,7 +39,7 @@ type CartItem = {
 
 
 
-type PosCustomer = { id: string; name: string; phone: string | null; taxNumber?: string | null; creditLimit?: string; balance?: string };
+type PosCustomer = { id: string; name: string; phone: string | null; taxNumber?: string | null; shaMemberNo?: string | null; creditLimit?: string; balance?: string };
 
 export default function PointOfSaleWorkspace() {
   const [customers, setCustomers] = useState<PosCustomer[]>([]);
@@ -170,6 +170,13 @@ export default function PointOfSaleWorkspace() {
     }
   }, [token, businessId]);
   useEffect(() => { void loadCustomers(); }, [loadCustomers]);
+  // Choosing a customer while SHA is ticked fills in their saved name and SHA number (only into empty boxes).
+  useEffect(() => {
+    if (!shaOn || !customerId) return;
+    const c = customers.find((x) => x.id === customerId);
+    if (!c) return;
+    setDisp((d) => ({ ...d, patientName: d.patientName || c.name, shaMemberNo: d.shaMemberNo || c.shaMemberNo || "" }));
+  }, [shaOn, customerId, customers]);
   // Pharmacy: which items need a prescription. Kept on this device so the till still asks when offline.
   useEffect(() => {
     if (!hasModule("pharmacy")) return;
@@ -582,6 +589,7 @@ export default function PointOfSaleWorkspace() {
       amountPaid: paid + sha, balanceDue: Math.max(0, total - paid - sha),
       paymentMethod: paid > 0 ? paymentMethod : undefined,
       paymentReference: pspPaid ? pspPaid.confirmationCode : stkPaid ? stkPaid.mpesaReceipt : paid > 0 && paymentMethod === "mpesa" ? normalizeMpesaCode(mpesaCode) : null,
+      ...(sha > 0 && { shaCover: sha, shaMemberNo: disp.shaMemberNo.trim().toUpperCase() }),
       notes: notes.trim() || null,
     };
     const key = newId();
