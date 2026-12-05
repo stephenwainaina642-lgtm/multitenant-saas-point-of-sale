@@ -413,7 +413,7 @@ function App() {
               <PaperPanel />
               <ChangePasswordPanel />
               <OfflineSigninPanel />
-              {can("reports.view") && <VoiceAssistantPanel />}
+              {isBusinessOwner() && hasModule("assistant") && <VoiceAssistantPanel />}
               <p style={{ fontSize: 13 }}><LegalLinks />.</p>
             </div>
           ) : activePage === "Settings" && can("settings.manage") ? (
@@ -427,7 +427,7 @@ function App() {
               <SupportPanel />
               <ChangePasswordPanel />
               <OfflineSigninPanel />
-              {can("reports.view") && <VoiceAssistantPanel />}
+              {isBusinessOwner() && hasModule("assistant") && <VoiceAssistantPanel />}
               <p style={{ fontSize: 13, padding: "0 4px 24px" }}><LegalLinks />.</p>
             </>
           ) : (

@@ -21,6 +21,7 @@ describe("voice keys", () => {
     owner = await registerTenant("Voice Shop");
     other = await registerTenant("Other Voice Shop");
     clerk = await addEmployee(owner, "cashier");
+    await query(`update businesses set modules = array_append(modules, 'assistant') where id in ($1, $2)`, [owner.businessId, other.businessId]);
     const p = (await call("POST", "/products", owner, { name: "Unga", sellingPrice: 200, costPrice: 150, stockQuantity: 10 })).body.data.id;
     await call("POST", "/sales", owner, { items: [{ productId: p, quantity: 2, unitPrice: 200 }], amountPaid: 400, paymentMethod: "cash" });
     const o = (await call("POST", "/products", other, { name: "Hidden", sellingPrice: 777, costPrice: 1, stockQuantity: 9 })).body.data.id;
@@ -71,13 +72,32 @@ describe("voice keys", () => {
     expect((await voice(key, "sales today")).status).toBe(401);
   });
 
-  it("stops working when the person loses report access or is deactivated, and keys are capped", async () => {
+  it("is for the owner only: a manager cannot make or use a key", async () => {
     const mgr = await addEmployee(owner, "manager");
-    const k = (await call("POST", "/assistant/keys", mgr, { label: "mgr" })).body.data.key;
-    expect((await voice(k, "sales today")).status).toBe(200);
-    await query(`update business_users set is_active = false where business_id = $1 and user_id = (select id from users where email = $2)`, [owner.businessId, mgr.email]);
-    expect((await voice(k, "sales today")).status).toBe(403);
+    const made = await call("POST", "/assistant/keys", mgr, { label: "mgr" });
+    expect(made.status).toBe(403);
+    expect(made.body.message).toMatch(/owner/i);
+    expect((await call("GET", "/assistant/keys", mgr)).status).toBe(403);
+    // A key somehow held by a non-owner (made before this rule) is refused when used.
+    const raw = "nxv_" + "m".repeat(32);
+    const { createHash } = await import("node:crypto");
+    await query(`insert into assistant_keys (business_id, user_id, label, key_hash, hint) values ($1, (select id from users where email = $2), 'old', $3, 'mmmm')`, [owner.businessId, mgr.email, createHash("sha256").update(raw).digest("hex")]);
+    expect((await voice(raw, "sales today")).status).toBe(403);
+  });
+
+  it("needs the module switched on for the business, and keys are capped", async () => {
     for (let i = 0; i < 5; i++) expect((await call("POST", "/assistant/keys", owner, { label: `k${i}` })).status).toBe(201);
     expect((await call("POST", "/assistant/keys", owner, { label: "one too many" })).status).toBe(409);
+    const k = (await query<any>(`select count(*)::int as n from assistant_keys where business_id = $1 and user_id = $2 and revoked_at is null`, [owner.businessId, owner.userId]))[0].n;
+    expect(k).toBe(5);
+    await query(`update businesses set modules = array_remove(modules, 'assistant') where id = $1`, [owner.businessId]);
+    expect((await call("POST", "/assistant/keys", owner, { label: "late" })).status).toBe(403);
+    const fresh = (await call("POST", "/assistant/keys", other, { label: "o" })).body.data.key;
+    await query(`update businesses set modules = array_remove(modules, 'assistant') where id = $1`, [other.businessId]);
+    const r = await voice(fresh, "sales today");
+    expect(r.status).toBe(403);
+    expect(r.body.message).toMatch(/not switched on/);
+    await query(`update businesses set modules = array_append(modules, 'assistant') where id = $1`, [other.businessId]);
+    expect((await voice(fresh, "sales today")).status).toBe(200);
   });
 });
