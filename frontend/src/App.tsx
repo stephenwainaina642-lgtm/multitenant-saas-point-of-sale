@@ -11,6 +11,7 @@ import SalesWorkspace from "./SalesWorkspace";
 import CustomersWorkspace from "./CustomersWorkspace";
 import LaybyWorkspace from "./LaybyWorkspace";
 import PharmacyWorkspace from "./PharmacyWorkspace";
+import AskNexa from "./AskNexa";
 import SuppliersWorkspace from "./SuppliersWorkspace";
 import PurchasesWorkspace from "./PurchasesWorkspace";
 import ExpensesWorkspace from "./ExpensesWorkspace";
@@ -354,6 +355,8 @@ function App() {
               </div>
             )}
           </section>
+
+          {activePage === "Dashboard" && can("reports.view") && <AskNexa />}
 
           {notice && (
             <div className="notice">
