@@ -69,6 +69,8 @@ export default function PointOfSaleWorkspace() {
   const [pspRequest, setPspRequest] = useState<PesapalRequest | null>(null);
   const [notes, setNotes] = useState("");
   const [disp, setDisp] = useState(emptyDispensing);
+  const [shaOn, setShaOn] = useState(false);
+  const [shaCover, setShaCover] = useState("");
   const [rxMap, setRxMap] = useState<Map<string, boolean>>(new Map());
   const [loyalty, setLoyalty] = useState<{ enabled: boolean; spendPerPoint: number; pointValue: number } | null>(null);
   const [customerPoints, setCustomerPoints] = useState(0);
@@ -333,9 +335,10 @@ export default function PointOfSaleWorkspace() {
 
   useEffect(() => {
     if (!amountPaidManuallyEdited) {
-      setAmountPaid(total > 0 ? plainAmount(total) : "0");
+      const sha = shaOn ? Math.min(Math.max(0, Number(shaCover) || 0), total) : 0;
+      setAmountPaid(total - sha > 0 ? plainAmount(total - sha) : "0");
     }
-  }, [total, amountPaidManuallyEdited]);
+  }, [total, amountPaidManuallyEdited, shaOn, shaCover]);
 
   /** A barcode scanner types the code and presses Enter: add that exact product to the cart. */
   function scanCode(raw: string) {
@@ -460,14 +463,19 @@ export default function PointOfSaleWorkspace() {
       return;
     }
 
+    const sha = shaOn ? Number(shaCover) || 0 : 0;
+    if (shaOn) {
+      if (!(sha > 0) || sha > total) { setError("Enter how much SHA covers: more than zero and not more than the total."); return; }
+      if (!disp.shaMemberNo.trim() || !disp.patientName.trim()) { setError("Enter the patient's name and SHA member number."); return; }
+    }
     const paid = Number(amountPaid);
     if (
       amountPaid.trim() === "" ||
       !Number.isFinite(paid) ||
       paid < 0 ||
-      paid > total
+      paid > total - sha
     ) {
-      setError("Amount paid must be between zero and the sale total.");
+      setError(sha > 0 ? "The patient's share must be between zero and the total less SHA's part." : "Amount paid must be between zero and the sale total.");
       return;
     }
 
@@ -477,7 +485,7 @@ export default function PointOfSaleWorkspace() {
       if (!navigator.onLine) { setError("Lay-by needs an internet connection. Take it as a normal sale, or wait until you are back online."); return; }
     }
 
-    if (paid < total && !customerId) {
+    if (paid + sha < total && !customerId) {
       setError("This sale is not fully paid. Choose the customer who owes the balance (or add them) before completing it.");
       return;
     }
@@ -540,7 +548,7 @@ export default function PointOfSaleWorkspace() {
       ...(pointsToUse > 0 && { redeemPoints: pointsToUse }),
       ...(layby && { layby: true, ...(laybyDue && { laybyDueDate: laybyDue }) }),
       tax: vatOn ? 0 : taxValue,
-      amountPaid: paid,
+      amountPaid: paid + sha,
       paymentMethod,
       channel,
       ...(customerId && { customerId }),
@@ -550,7 +558,8 @@ export default function PointOfSaleWorkspace() {
         ? { mpesaPaymentRequestId: stkPaid.id }
         : paid > 0 && paymentMethod === "mpesa" && { paymentReference: normalizeMpesaCode(mpesaCode) }),
       notes: notes.trim(),
-      ...(rxLines.length > 0 && { dispensing: disp }),
+      ...((rxLines.length > 0 || sha > 0) && { dispensing: disp }),
+      ...(sha > 0 && { shaCover: sha }),
       items: cart.map((item) => ({
         productId: item.product.id,
         quantity: item.quantity,
@@ -570,7 +579,7 @@ export default function PointOfSaleWorkspace() {
         unitPrice: Number(item.product.sellingPrice), total: Number(item.product.sellingPrice) * item.quantity,
       })),
       subtotal, discount: discountValue, tax: taxValue, pricesIncludeVat: vat?.inclusive, total,
-      amountPaid: paid, balanceDue: Math.max(0, total - paid),
+      amountPaid: paid + sha, balanceDue: Math.max(0, total - paid - sha),
       paymentMethod: paid > 0 ? paymentMethod : undefined,
       paymentReference: pspPaid ? pspPaid.confirmationCode : stkPaid ? stkPaid.mpesaReceipt : paid > 0 && paymentMethod === "mpesa" ? normalizeMpesaCode(mpesaCode) : null,
       notes: notes.trim() || null,
@@ -596,6 +605,8 @@ export default function PointOfSaleWorkspace() {
     setTax("0");
     setNotes("");
     setDisp(emptyDispensing);
+    setShaOn(false);
+    setShaCover("");
     setMpesaCode("");
     setStkRequest(null);
     setPspRequest(null);
@@ -873,7 +884,19 @@ export default function PointOfSaleWorkspace() {
               </div>
             </details>
 
-            {cart.some((c) => rxMap.has(c.product.id)) && <DispensingForm value={disp} onChange={setDisp} controlled={cart.some((c) => rxMap.get(c.product.id))} />}
+            {hasModule("pharmacy") && cart.length > 0 && (
+              <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 14 }}>
+                <input type="checkbox" checked={shaOn} onChange={(e) => { setShaOn(e.target.checked); setAmountPaidManuallyEdited(false); }} /> Patient covered by SHA
+              </label>
+            )}
+            {(shaOn || cart.some((c) => rxMap.has(c.product.id))) && <DispensingForm value={disp} onChange={setDisp} controlled={cart.some((c) => rxMap.get(c.product.id))} />}
+            {shaOn && (
+              <label className="inventory-field">
+                SHA pays (KSh)
+                <input type="number" inputMode="decimal" min="0" step="0.01" max={Math.max(0, total)} value={shaCover} onChange={(e) => { setShaCover(e.target.value); setAmountPaidManuallyEdited(false); }} placeholder="Amount SHA will pay" />
+                <small>The patient pays {money(Math.max(0, total - (Number(shaCover) || 0)))}. SHA's part is tracked under Pharmacy → SHA claims until SHA pays.</small>
+              </label>
+            )}
 
             <details className="pos-fold" open={moreOpen} onToggle={(e) => setMoreOpen((e.currentTarget as HTMLDetailsElement).open)}>
               <summary>More options (discount, notes)</summary>

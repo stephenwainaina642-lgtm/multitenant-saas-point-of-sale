@@ -115,4 +115,54 @@ describe("pharmacy module", () => {
     await call("POST", `/sales/${sale.body.data.id}/void`, chem, { reason: "again", refundMethod: "cash" });
     expect(await left()).toBe(10); // never restored twice
   });
+
+  describe("SHA covers part of the bill", () => {
+    const pay = (t: Tenant, sid: string) => query<any>(`select method, amount::float as amount from payments where sale_id = (select id from sales where public_id = $1::uuid) order by method`, [sid]);
+    const info = { patientName: "Mary", shaMemberNo: "SHA-777", prescriber: "Dr A" };
+    let drug = "";
+    beforeAll(async () => {
+      drug = (await call("POST", "/products", chem, { name: "Insulin", sellingPrice: 500, costPrice: 200, stockQuantity: 50 })).body.data.id;
+    });
+    const sellSha = (t: Tenant, extra: object) => call("POST", "/sales", t, { items: [{ productId: drug, quantity: 2, unitPrice: 500 }], amountPaid: 1000, paymentMethod: "cash", ...extra });
+
+    it("needs the module and the member number, and takes the patient's share only as cash", async () => {
+      expect((await sellSha(shop, { shaCover: 800, dispensing: info })).status).toBe(403);
+      const noMember = await sellSha(chem, { shaCover: 800, dispensing: { patientName: "Mary", prescriber: "Dr A" } });
+      expect(noMember.status).toBe(400);
+      expect(noMember.body.message).toMatch(/SHA member/);
+      const r = await sellSha(chem, { shaCover: 800, dispensing: info });
+      expect(r.status, JSON.stringify(r.body)).toBe(201);
+      expect(await pay(chem, r.body.data.id)).toEqual([{ method: "cash", amount: 200 }, { method: "sha", amount: 800 }]);
+      expect(r.body.data.paymentStatus).toBe("paid");
+      const c = (await call("GET", "/pharmacy/claims", chem)).body.data;
+      expect(c.claims[0]).toMatchObject({ amount: 800, status: "pending", shaMemberNo: "SHA-777", patient: "Mary" });
+      expect(c.totals.pending).toMatchObject({ count: 1, amount: 800 });
+    });
+
+    it("moves a claim: submitted, paid; paid is final; rejection needs a reason", async () => {
+      const id = (await call("GET", "/pharmacy/claims", chem)).body.data.claims[0].id;
+      expect((await call("POST", `/pharmacy/claims/${id}/status`, chem, { status: "rejected" })).status).toBe(400);
+      expect((await call("POST", `/pharmacy/claims/${id}/status`, chem, { status: "submitted", claimRef: "CLM-1" })).status).toBe(200);
+      expect((await call("POST", `/pharmacy/claims/${id}/status`, chem, { status: "paid", paidAmount: 750 })).status).toBe(200);
+      expect((await call("POST", `/pharmacy/claims/${id}/status`, chem, { status: "submitted" })).status).toBe(409);
+      expect((await call("POST", `/pharmacy/claims/${id}/status`, shop, { status: "paid" })).status).toBe(403);
+      const c = (await call("GET", "/pharmacy/claims?status=paid", chem)).body.data.claims[0];
+      expect(c).toMatchObject({ status: "paid", paidAmount: 750, claimRef: "CLM-1" });
+    });
+
+    it("voiding refunds only the patient's share and cancels the claim; full SHA cover works with no cash", async () => {
+      const full = await sellSha(chem, { shaCover: 1000, amountPaid: 1000, dispensing: info });
+      expect(full.status).toBe(201);
+      expect(await pay(chem, full.body.data.id)).toEqual([{ method: "sha", amount: 1000 }]);
+      const part = await sellSha(chem, { shaCover: 800, dispensing: info });
+      const v = await call("POST", `/sales/${part.body.data.id}/void`, chem, { reason: "Wrong drug", refundMethod: "cash" });
+      expect(v.status, JSON.stringify(v.body)).toBe(200);
+      expect(Number(v.body.data.refund.amount)).toBe(200);
+      const v2 = await call("POST", `/sales/${full.body.data.id}/void`, chem, { reason: "Wrong drug" });
+      expect(v2.status, JSON.stringify(v2.body)).toBe(200);
+      expect(v2.body.data.refund).toBeNull();
+      const cancelled = (await call("GET", "/pharmacy/claims?status=cancelled", chem)).body.data.claims;
+      expect(cancelled).toHaveLength(2);
+    });
+  });
 });

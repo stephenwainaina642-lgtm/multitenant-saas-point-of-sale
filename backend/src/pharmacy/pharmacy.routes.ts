@@ -4,7 +4,7 @@ import { authenticate } from "../auth/auth.middleware.js";
 import { requireBusinessAccess } from "../auth/business.middleware.js";
 import type { BusinessRequest } from "../auth/business.middleware.js";
 import { requirePermission } from "../auth/permissions.js";
-import { dispensingRegister, listBatches, listItems, receiveBatch, setItem } from "./pharmacy.js";
+import { dispensingRegister, listBatches, listClaims, moveClaim, listItems, receiveBatch, setItem } from "./pharmacy.js";
 import { AppError } from "../lib/errors.js";
 
 const router = Router();
@@ -23,6 +23,12 @@ router.post("/batches", ...change, wrap(async (req, res) => {
 }));
 router.get("/dispensing", ...view, wrap(async (req, res) => {
   res.json({ success: true, data: await dispensingRegister(req.businessId!, req.query.from as string | undefined, req.query.to as string | undefined, req.query.controlled === "true") });
+}));
+
+router.get("/claims", ...view, wrap(async (req, res) => { res.json({ success: true, data: await listClaims(req.businessId!, req.query.status as string | undefined) }); }));
+router.post("/claims/:id/status", authenticate, requireBusinessAccess, requirePermission("payments.create"), wrap(async (req, res) => {
+  await moveClaim(req.businessId!, String(req.params.id), req.body ?? {});
+  res.json({ success: true, message: "Claim updated" });
 }));
 
 export default router;
