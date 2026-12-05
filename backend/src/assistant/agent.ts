@@ -194,7 +194,7 @@ async function callGemini(system: string, msgs: Msg[], tools: ToolDef[]): Promis
     ? { role: "user", parts: m.results.map((r) => ({ functionResponse: { name: r.name, response: { result: r.result } } })) }
     : { role: m.role === "assistant" ? "model" : "user", parts: [...(m.text ? [{ text: m.text }] : []), ...(m.calls ?? []).map((c) => ({ functionCall: { name: c.name, args: c.args } }))] });
   const j = await post(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { "x-goog-api-key": process.env.GEMINI_API_KEY! },
-    { systemInstruction: { parts: [{ text: system }] }, contents, tools: [{ functionDeclarations: tools.map((t) => ({ name: t.name, description: t.description, parameters: Object.keys((t.parameters.properties as Json) ?? {}).length ? t.parameters : undefined })) }], generationConfig: { temperature: 0.2, maxOutputTokens: 400 } });
+    { systemInstruction: { parts: [{ text: system }] }, contents, tools: [{ functionDeclarations: tools.map((t) => ({ name: t.name, description: t.description, parameters: Object.keys((t.parameters.properties as Json) ?? {}).length ? t.parameters : undefined })) }], generationConfig: { temperature: 0.2, maxOutputTokens: 1500, ...(/2\.5/.test(model) && { thinkingConfig: { thinkingBudget: 0 } }) } });
   const parts = ((j.candidates as Json[] | undefined)?.[0]?.content as Json | undefined)?.parts as Json[] | undefined ?? [];
   return { text: parts.map((p) => (p.text as string) ?? "").join("").trim(), calls: parts.filter((p) => p.functionCall).map((p, i) => ({ id: `g${i}`, name: (p.functionCall as Json).name as string, args: ((p.functionCall as Json).args as Json) ?? {} })) };
 }
