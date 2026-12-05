@@ -165,4 +165,25 @@ describe("pharmacy module", () => {
       expect(cancelled).toHaveLength(2);
     });
   });
+
+  describe("SHA number on the customer", () => {
+    it("is saved and updated on the customer, and validated", async () => {
+      const c = await call("POST", "/customers", chem, { name: "Peter Mwangi", shaMemberNo: "sha 456-789" });
+      expect(c.status, JSON.stringify(c.body)).toBe(201);
+      expect(c.body.data.shaMemberNo).toBe("SHA456-789");
+      expect((await call("PUT", `/customers/${c.body.data.id}`, chem, { shaMemberNo: "bad number!" })).status).toBe(400);
+      expect((await call("PUT", `/customers/${c.body.data.id}`, chem, { phone: "0712345678" })).body.data.shaMemberNo).toBe("SHA456-789"); // untouched by other edits
+      const list = (await call("GET", "/customers", chem)).body.data;
+      expect(list.find((x: any) => x.id === c.body.data.id).shaMemberNo).toBe("SHA456-789");
+    });
+
+    it("a SHA sale remembers the number on a customer who had none", async () => {
+      const c = (await call("POST", "/customers", chem, { name: "Grace Njeri" })).body.data;
+      const drug = (await call("POST", "/products", chem, { name: "Metformin", sellingPrice: 100, costPrice: 40, stockQuantity: 20 })).body.data.id;
+      const r = await call("POST", "/sales", chem, { customerId: c.id, items: [{ productId: drug, quantity: 2, unitPrice: 100 }], amountPaid: 200, paymentMethod: "cash", shaCover: 150, dispensing: { patientName: "Grace Njeri", shaMemberNo: "sha-9001" } });
+      expect(r.status, JSON.stringify(r.body)).toBe(201);
+      const list = (await call("GET", "/customers", chem)).body.data;
+      expect(list.find((x: any) => x.id === c.id).shaMemberNo).toBe("SHA-9001");
+    });
+  });
 });

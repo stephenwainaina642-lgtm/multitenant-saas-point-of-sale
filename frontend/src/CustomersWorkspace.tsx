@@ -1,3 +1,4 @@
+import { hasModule } from "./modules";
 import { can } from "./permissions";
 import ImportPanel from "./ImportPanel";
 import SettleDebtModal from "./SettleDebtModal";
@@ -15,6 +16,7 @@ type Customer = {
   address: string | null;
   notes: string | null;
   taxNumber?: string | null;
+  shaMemberNo?: string | null;
   creditLimit?: string;
   balance?: string;
   isActive: boolean;
@@ -28,6 +30,7 @@ const emptyForm = {
   address: "",
   notes: "",
   taxNumber: "",
+  shaMemberNo: "",
   creditLimit: "0",
 };
 
@@ -112,6 +115,7 @@ export default function CustomersWorkspace() {
       address: customer.address ?? "",
       notes: customer.notes ?? "",
       taxNumber: customer.taxNumber ?? "",
+      shaMemberNo: customer.shaMemberNo ?? "",
       creditLimit: customer.creditLimit ?? "0",
     });
     setError("");
@@ -145,6 +149,7 @@ export default function CustomersWorkspace() {
       address: form.address.trim(),
       notes: form.notes.trim(),
       taxNumber: form.taxNumber.trim().toUpperCase(),
+      shaMemberNo: form.shaMemberNo.trim(),
       creditLimit: form.creditLimit.trim() || "0",
     };
 
@@ -474,6 +479,19 @@ export default function CustomersWorkspace() {
               placeholder="A123456789B, printed on their receipts"
             />
           </label>
+
+          {hasModule("pharmacy") && (
+            <label style={labelStyle}>
+              SHA member number (optional)
+              <input
+                style={{ ...fieldStyle, marginTop: 6 }}
+                value={form.shaMemberNo}
+                onChange={(event) => updateField("shaMemberNo", event.target.value.toUpperCase())}
+                maxLength={60}
+                placeholder="Filled in at the till when SHA covers this patient"
+              />
+            </label>
+          )}
 
           <label style={labelStyle}>
             Notes

@@ -174,6 +174,9 @@ export async function recordShaShare(businessId: bigint, saleId: bigint, userId:
     }
     const [c] = await tx.$queryRaw<{ id: bigint }[]>`
       insert into pharmacy_claims (business_id, sale_id, sha_member_no, amount, created_by) values (${businessId}, ${saleId}, ${member}, ${cents / 100}, ${Number(userId) || null}) returning id`;
+    // Remember the number on the customer (only when they have none yet), so the till can fill it in next time.
+    await tx.$executeRaw`update customers set sha_member_no = ${member.replace(/\s+/g, "").toUpperCase().slice(0, 60)}
+      where sha_member_no is null and id = (select customer_id from sales where id = ${saleId} and business_id = ${businessId})`;
     await tx.$executeRaw`insert into payments (business_id, sale_id, amount, method, reference, notes, created_by)
       values (${businessId}, ${saleId}, ${cents / 100}, 'sha', ${`SHA claim ${c!.id}`}, 'Covered by SHA: claim pending', ${Number(userId) || null})`;
   });
