@@ -179,24 +179,33 @@ async function proposeTransfer(ctx: Ctx, st: State, a: Json) {
 }
 
 // ---------- model providers ----------
-type Msg = { role: "user" | "assistant"; text?: string; calls?: { id: string; name: string; args: Json }[]; results?: { id: string; name: string; result: unknown }[] };
-type Reply = { text: string; calls: { id: string; name: string; args: Json }[] };
+type Msg = { role: "user" | "assistant"; raw?: Json[]; text?: string; calls?: { id: string; name: string; args: Json }[]; results?: { id: string; name: string; result: unknown }[] };
+type Reply = { text: string; raw?: Json[]; calls: { id: string; name: string; args: Json }[] };
 
+class ModelError extends Error { constructor(public status: number, m: string) { super(m); } }
 async function post(url: string, headers: Record<string, string>, body: unknown): Promise<Json> {
   const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(25_000) });
-  if (!r.ok) { const body = (await r.text().catch(() => "")).slice(0, 300); throw new Error(`model ${r.status}: ${body}`); }
+  if (!r.ok) { const body = (await r.text().catch(() => "")).slice(0, 300); throw new ModelError(r.status, `model ${r.status}: ${body}`); }
   return (await r.json()) as Json;
 }
 
 async function callGemini(system: string, msgs: Msg[], tools: ToolDef[]): Promise<Reply> {
-  const model = process.env.ASSISTANT_GEMINI_MODEL || "gemini-2.5-flash";
+  const models = [process.env.ASSISTANT_GEMINI_MODEL, "gemini-3.5-flash-lite", "gemini-flash-latest"].filter((m): m is string => Boolean(m));
+  let last: unknown;
+  for (const model of models) {
+    try { return await geminiOnce(model, system, msgs, tools); } catch (e) { last = e; if (!(e instanceof ModelError && e.status === 404)) throw e; }
+  }
+  throw last;
+}
+
+async function geminiOnce(model: string, system: string, msgs: Msg[], tools: ToolDef[]): Promise<Reply> {
   const contents = msgs.map((m) => m.results
     ? { role: "user", parts: m.results.map((r) => ({ functionResponse: { name: r.name, response: { result: r.result } } })) }
-    : { role: m.role === "assistant" ? "model" : "user", parts: [...(m.text ? [{ text: m.text }] : []), ...(m.calls ?? []).map((c) => ({ functionCall: { name: c.name, args: c.args } }))] });
+    : { role: m.role === "assistant" ? "model" : "user", parts: m.raw ?? [...(m.text ? [{ text: m.text }] : []), ...(m.calls ?? []).map((c) => ({ functionCall: { name: c.name, args: c.args } }))] });
   const j = await post(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { "x-goog-api-key": process.env.GEMINI_API_KEY! },
     { systemInstruction: { parts: [{ text: system }] }, contents, tools: [{ functionDeclarations: tools.map((t) => ({ name: t.name, description: t.description, parameters: Object.keys((t.parameters.properties as Json) ?? {}).length ? t.parameters : undefined })) }], generationConfig: { temperature: 0.2, maxOutputTokens: 1500, ...(/2\.5/.test(model) && { thinkingConfig: { thinkingBudget: 0 } }) } });
   const parts = ((j.candidates as Json[] | undefined)?.[0]?.content as Json | undefined)?.parts as Json[] | undefined ?? [];
-  return { text: parts.map((p) => (p.text as string) ?? "").join("").trim(), calls: parts.filter((p) => p.functionCall).map((p, i) => ({ id: `g${i}`, name: (p.functionCall as Json).name as string, args: ((p.functionCall as Json).args as Json) ?? {} })) };
+  return { text: parts.filter((p) => !p.thought).map((p) => (p.text as string) ?? "").join("").trim(), raw: parts, calls: parts.filter((p) => p.functionCall).map((p, i) => ({ id: `g${i}`, name: (p.functionCall as Json).name as string, args: ((p.functionCall as Json).args as Json) ?? {} })) };
 }
 
 async function callClaude(system: string, msgs: Msg[], tools: ToolDef[]): Promise<Reply> {
@@ -255,7 +264,7 @@ export async function converse(ctx: Ctx, utterance: string): Promise<{ speech: s
   for (let round = 0; round < 5; round++) {
     const r = which === "gemini" ? await callGemini(system, msgs, tools) : await callClaude(system, msgs, tools);
     if (r.calls.length === 0) { final = r.text; break; }
-    msgs.push({ role: "assistant", ...(r.text && { text: r.text }), calls: r.calls });
+    msgs.push({ role: "assistant", ...(r.text && { text: r.text }), ...(r.raw && { raw: r.raw }), calls: r.calls });
     const results = [];
     for (const c of r.calls) {
       let result: unknown;
