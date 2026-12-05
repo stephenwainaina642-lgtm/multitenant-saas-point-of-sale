@@ -98,7 +98,7 @@ export async function checkPrescriptions(businessId: bigint, productPublicIds: s
 }
 
 /** After a sale: take the quantities from the oldest-expiry batches, and write the dispensing register. Never blocks the sale. */
-export async function afterSale(businessId: bigint, saleId: bigint, userId: string, d: Dispensing | undefined) {
+export async function afterSale(businessId: bigint, saleId: bigint, userId: string, d: Dispensing | undefined, recordAll = false) {
   try {
     if (!(await pharmacyEnabled(businessId))) return;
     const lines = await prisma.$queryRaw<{ product_id: bigint; qty: number; rx: boolean }[]>`
@@ -116,7 +116,7 @@ export async function afterSale(businessId: bigint, saleId: bigint, userId: stri
         await prisma.$executeRaw`insert into pharmacy_batch_usage (sale_id, batch_id, used_quantity) values (${saleId}, ${b.id}, ${take})`;
         used.push(b.batch_no); need -= take;
       }
-      if (l.rx && d) {
+      if ((l.rx || recordAll) && d) {
         await prisma.$executeRaw`insert into pharmacy_dispensing (business_id, sale_id, product_id, quantity, batch_no, patient_name, patient_id_no, sha_member_no, prescriber, prescriber_reg_no, prescription_ref, created_by)
           values (${businessId}, ${saleId}, ${l.product_id}, ${l.qty}, ${used.join(", ") || null}, ${clean(d.patientName, 255)}, ${clean(d.patientIdNo, 60)}, ${clean(d.shaMemberNo, 60)}, ${clean(d.prescriber, 255)}, ${clean(d.prescriberRegNo, 60)}, ${clean(d.prescriptionRef, 100)}, ${Number(userId) || null})`;
       }
@@ -149,4 +149,70 @@ export async function dispensingRegister(businessId: bigint, from?: string, to?:
     order by d.created_at desc limit 5000`;
   return rows.map((r) => ({ date: r.created_at, product: r.name, genericName: r.generic_name, strength: r.strength, quantity: r.qty, batchNo: r.batch_no, patientName: r.patient_name, patientIdNo: r.patient_id_no,
     shaMemberNo: r.sha_member_no, prescriber: r.prescriber, prescriberRegNo: r.prescriber_reg_no, prescriptionRef: r.prescription_ref, receiptNumber: r.receipt_number, controlled: r.controlled, shaCode: r.sha_code }));
+}
+
+/**
+ * SHA covers part of a sale. The till sends the whole total as paid; here the payment is split so the cash drawer only holds the
+ * patient's share, and a claim tracks the SHA share until SHA pays. Never more than what was paid.
+ */
+export async function recordShaShare(businessId: bigint, saleId: bigint, userId: string, shaCover: number, d: Dispensing | undefined) {
+  const member = clean(d?.shaMemberNo, 60);
+  if (!member) return;
+  await prisma.$transaction(async (tx) => {
+    const pays = await tx.$queryRaw<{ id: bigint; amount: number }[]>`select id, amount::float as amount from payments where sale_id = ${saleId} order by id`;
+    const paidTotal = pays.reduce((n, p) => n + Math.round(p.amount * 100), 0);
+    const cents = Math.min(Math.round(shaCover * 100), paidTotal);
+    if (cents <= 0) return;
+    // Take the SHA share off the payments, newest first, and record it as its own 'sha' payment.
+    let left = cents;
+    for (const p of [...pays].reverse()) {
+      if (left <= 0) break;
+      const take = Math.min(left, Math.round(p.amount * 100));
+      if (take === Math.round(p.amount * 100)) await tx.$executeRaw`delete from payments where id = ${p.id}`;
+      else await tx.$executeRaw`update payments set amount = amount - ${take / 100} where id = ${p.id}`;
+      left -= take;
+    }
+    const [c] = await tx.$queryRaw<{ id: bigint }[]>`
+      insert into pharmacy_claims (business_id, sale_id, sha_member_no, amount, created_by) values (${businessId}, ${saleId}, ${member}, ${cents / 100}, ${Number(userId) || null}) returning id`;
+    await tx.$executeRaw`insert into payments (business_id, sale_id, amount, method, reference, notes, created_by)
+      values (${businessId}, ${saleId}, ${cents / 100}, 'sha', ${`SHA claim ${c!.id}`}, 'Covered by SHA: claim pending', ${Number(userId) || null})`;
+  });
+}
+
+export async function listClaims(businessId: bigint, status?: string) {
+  const st = ["pending", "submitted", "paid", "rejected", "cancelled"].includes(status ?? "") ? status! : null;
+  const rows = await prisma.$queryRaw<any[]>`
+    select c.public_id::text as id, c.sha_member_no, c.amount::float as amount, c.status, c.claim_ref, c.paid_amount::float as paid_amount, c.note, c.submitted_at, c.settled_at, c.created_at,
+      s.receipt_number, s.total::float as total,
+      (select string_agg(distinct d.patient_name, ', ') from pharmacy_dispensing d where d.sale_id = c.sale_id) as patient
+    from pharmacy_claims c join sales s on s.id = c.sale_id
+    where c.business_id = ${businessId} and (${st}::text is null or c.status = ${st}::text) order by c.created_at desc limit 1000`;
+  const sums = await prisma.$queryRaw<{ status: string; n: number; amount: number }[]>`select status, count(*)::int as n, sum(amount)::float as amount from pharmacy_claims where business_id = ${businessId} group by status`;
+  return {
+    totals: Object.fromEntries(sums.map((x) => [x.status, { count: x.n, amount: x.amount }])),
+    claims: rows.map((r) => ({ id: r.id, shaMemberNo: r.sha_member_no, amount: r.amount, status: r.status, claimRef: r.claim_ref, paidAmount: r.paid_amount, note: r.note, submittedAt: r.submitted_at, settledAt: r.settled_at, createdAt: r.created_at, receiptNumber: r.receipt_number, saleTotal: r.total, patient: r.patient })),
+  };
+}
+
+const NEXT: Record<string, string[]> = { pending: ["submitted", "paid", "rejected"], submitted: ["paid", "rejected"], rejected: ["submitted"] };
+export async function moveClaim(businessId: bigint, publicId: string, b: Record<string, unknown>) {
+  if (!UUID.test(publicId)) throw new AppError(404, "Claim not found");
+  const to = String(b.status ?? "");
+  const [c] = await prisma.$queryRaw<{ id: bigint; status: string; amount: number }[]>`select id, status, amount::float as amount from pharmacy_claims where public_id = ${publicId}::uuid and business_id = ${businessId}`;
+  if (!c) throw new AppError(404, "Claim not found");
+  if (!(NEXT[c.status] ?? []).includes(to)) throw new AppError(409, `A ${c.status} claim cannot be marked ${to || "empty"}.`);
+  const ref = clean(b.claimRef, 100), note = clean(b.note, 500);
+  if (to === "paid") {
+    const paid = b.paidAmount === undefined || b.paidAmount === "" ? c.amount : Number(b.paidAmount);
+    if (!Number.isFinite(paid) || paid < 0) throw new AppError(400, "Enter the amount SHA paid");
+    const n = await prisma.$executeRaw`update pharmacy_claims set status = 'paid', paid_amount = ${paid}, settled_at = now(), claim_ref = coalesce(${ref}, claim_ref), note = coalesce(${note}, note) where id = ${c.id} and status = ${c.status}`;
+    if (!n) throw new AppError(409, "This claim changed. Reload and try again.");
+  } else if (to === "submitted") {
+    const n = await prisma.$executeRaw`update pharmacy_claims set status = 'submitted', submitted_at = now(), settled_at = null, claim_ref = coalesce(${ref}, claim_ref), note = coalesce(${note}, note) where id = ${c.id} and status = ${c.status}`;
+    if (!n) throw new AppError(409, "This claim changed. Reload and try again.");
+  } else {
+    if (!note) throw new AppError(400, "Say why SHA rejected it");
+    const n = await prisma.$executeRaw`update pharmacy_claims set status = 'rejected', settled_at = now(), note = ${note}, claim_ref = coalesce(${ref}, claim_ref) where id = ${c.id} and status = ${c.status}`;
+    if (!n) throw new AppError(409, "This claim changed. Reload and try again.");
+  }
 }

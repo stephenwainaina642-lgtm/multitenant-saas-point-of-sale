@@ -6,8 +6,9 @@ import { useNotify } from "./useNotify";
 type Batch = { id: string; productId: string; productName: string; batchNo: string; expiryDate: string; received: number; remaining: number; supplier: string | null; daysLeft: number; status: "expired" | "expiring" | "ok" };
 type Item = { id: string; name: string; stock: number; batched?: number; tracksStock: boolean; genericName: string | null; strength: string | null; dosageForm: string | null; requiresPrescription: boolean; controlled: boolean; shaCode: string | null };
 type Row = { date: string; product: string; genericName: string | null; strength: string | null; quantity: number; batchNo: string | null; patientName: string | null; patientIdNo: string | null; shaMemberNo: string | null; prescriber: string | null; prescriberRegNo: string | null; prescriptionRef: string | null; receiptNumber: string | null; controlled: boolean; shaCode: string | null };
-type Tab = "batches" | "drugs" | "register";
-const TABS: { id: Tab; label: string }[] = [{ id: "batches", label: "Batches & expiry" }, { id: "drugs", label: "Drug details" }, { id: "register", label: "Dispensing register" }];
+type Claim = { id: string; shaMemberNo: string; amount: number; status: string; claimRef: string | null; paidAmount: number | null; note: string | null; createdAt: string; receiptNumber: string; patient: string | null };
+type Tab = "batches" | "drugs" | "register" | "claims";
+const TABS: { id: Tab; label: string }[] = [{ id: "batches", label: "Batches & expiry" }, { id: "drugs", label: "Drug details" }, { id: "register", label: "Dispensing register" }, { id: "claims", label: "SHA claims" }];
 const today = () => new Date().toISOString().slice(0, 10);
 const first = () => today().slice(0, 8) + "01";
 
@@ -54,15 +55,21 @@ export default function PharmacyWorkspace() {
   const [controlledOnly, setControlledOnly] = useState(false);
   const [rec, setRec] = useState({ productId: "", batchNo: "", quantity: "", expiryDate: "", supplier: "" });
   const [edit, setEdit] = useState<Item | null>(null);
+  const [claims, setClaims] = useState<Claim[]>([]);
+  const [totals, setTotals] = useState<Record<string, { count: number; amount: number }>>({});
+  const [claimFilter, setClaimFilter] = useState("");
+  const [acting, setActing] = useState<{ id: string; to: "submitted" | "paid" | "rejected" } | null>(null);
+  const [form, setForm] = useState({ claimRef: "", paidAmount: "", note: "" });
 
   const req = useCallback(<T,>(path: string, opts: { method?: string; body?: unknown } = {}) => apiRequest<T>(path, { token, businessId, ...opts } as never), [token, businessId]);
   const load = useCallback(async () => {
     try {
       if (tab === "batches") { setBatches((await req<Batch[]>(`/pharmacy/batches${showEmpty ? "?all=true" : ""}`)).data ?? []); setItems((await req<Item[]>("/pharmacy/items")).data ?? []); }
       if (tab === "drugs") setItems((await req<Item[]>("/pharmacy/items")).data ?? []);
+      if (tab === "claims") { const c = (await req<{ totals: Record<string, { count: number; amount: number }>; claims: Claim[] }>(`/pharmacy/claims${claimFilter ? `?status=${claimFilter}` : ""}`)).data; setClaims(c?.claims ?? []); setTotals(c?.totals ?? {}); }
       if (tab === "register") setRows((await req<Row[]>(`/pharmacy/dispensing?from=${from}&to=${to}${controlledOnly ? "&controlled=true" : ""}`)).data ?? []);
     } catch (e) { setError(e instanceof Error ? e.message : "Could not load."); }
-  }, [tab, showEmpty, from, to, controlledOnly, req]);
+  }, [tab, showEmpty, from, to, controlledOnly, claimFilter, req]);
   useEffect(() => { void load(); }, [load]);
 
   async function act(fn: () => Promise<unknown>, done: string) {
@@ -150,6 +157,43 @@ export default function PharmacyWorkspace() {
             <div style={{ display: "flex", gap: 8 }}><button type="submit" className="button-primary" disabled={busy}>{busy ? "Saving..." : "Save"}</button><button type="button" className="button-secondary" onClick={() => setEdit(null)}>Close</button></div>
           </form>
         )}
+
+        {tab === "claims" && (<>
+          <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", marginBottom: 12 }}>
+            {(["pending", "submitted", "paid", "rejected"] as const).map((k) => (
+              <button key={k} type="button" className={claimFilter === k ? "button-primary" : "button-secondary"} onClick={() => setClaimFilter(claimFilter === k ? "" : k)} style={{ textAlign: "left" }}>
+                <div style={{ fontSize: 12, textTransform: "capitalize" }}>{k === "pending" ? "To submit" : k === "submitted" ? "Waiting for SHA" : k}</div>
+                <strong>KSh {(totals[k]?.amount ?? 0).toLocaleString("en-KE")}</strong> <span style={{ fontSize: 12 }}>({totals[k]?.count ?? 0})</span>
+              </button>
+            ))}
+          </div>
+          <div className="table-scroll"><table>
+            <thead><tr><th>Sale</th><th>Patient</th><th>SHA no.</th><th>SHA part</th><th>Status</th><th></th></tr></thead>
+            <tbody>{claims.length === 0 ? <tr><td colSpan={6} className="empty-row">No SHA claims yet. At the till, tick "Patient covered by SHA" and enter what SHA pays.</td></tr>
+              : claims.map((c) => (
+                <tr key={c.id}>
+                  <td>{c.receiptNumber}<div className="customer-secondary-text">{c.createdAt.slice(0, 10)}</div></td>
+                  <td>{c.patient ?? "-"}</td><td>{c.shaMemberNo}</td>
+                  <td><strong>KSh {c.amount.toLocaleString("en-KE")}</strong>{c.paidAmount !== null && c.status === "paid" ? <div className="customer-secondary-text">paid {c.paidAmount.toLocaleString("en-KE")}</div> : null}</td>
+                  <td style={{ textTransform: "capitalize" }}>{c.status}{c.claimRef ? <div className="customer-secondary-text">{c.claimRef}</div> : null}{c.note ? <div className="customer-secondary-text">{c.note}</div> : null}</td>
+                  <td>{can("payments.create") && (c.status === "pending" || c.status === "submitted" || c.status === "rejected") && (
+                    acting?.id === c.id ? (
+                      <form style={{ display: "grid", gap: 6 }} onSubmit={(e) => { e.preventDefault(); void act(async () => { await req(`/pharmacy/claims/${c.id}/status`, { method: "POST", body: { status: acting.to, claimRef: form.claimRef, note: form.note, ...(acting.to === "paid" && form.paidAmount !== "" && { paidAmount: Number(form.paidAmount) }) } }); setActing(null); setForm({ claimRef: "", paidAmount: "", note: "" }); }, "Claim updated."); }}>
+                        <input value={form.claimRef} onChange={(e) => setForm({ ...form, claimRef: e.target.value })} placeholder="SHA claim number" maxLength={100} aria-label="SHA claim number" />
+                        {acting.to === "paid" && <input type="number" min="0" step="0.01" inputMode="decimal" value={form.paidAmount} onChange={(e) => setForm({ ...form, paidAmount: e.target.value })} placeholder={`Amount received (default ${c.amount})`} aria-label="Amount received" />}
+                        {acting.to === "rejected" && <input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="Why SHA rejected it" maxLength={500} required aria-label="Rejection reason" />}
+                        <div style={{ display: "flex", gap: 6 }}><button type="submit" className="button-primary" disabled={busy}>Save</button><button type="button" className="button-secondary" onClick={() => setActing(null)}>Close</button></div>
+                      </form>
+                    ) : (
+                      <div style={{ display: "grid", gap: 6 }}>
+                        {c.status !== "submitted" && <button type="button" className="button-secondary" onClick={() => setActing({ id: c.id, to: "submitted" })}>{c.status === "rejected" ? "Resubmit" : "Mark submitted"}</button>}
+                        {c.status !== "rejected" && <button type="button" className="button-primary" onClick={() => setActing({ id: c.id, to: "paid" })}>SHA paid</button>}
+                        {c.status !== "rejected" && <button type="button" className="button-secondary" onClick={() => setActing({ id: c.id, to: "rejected" })}>Rejected</button>}
+                      </div>
+                    ))}</td>
+                </tr>))}</tbody>
+          </table></div>
+        </>)}
 
         {tab === "register" && (<>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>

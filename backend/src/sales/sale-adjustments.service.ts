@@ -402,7 +402,10 @@ export async function voidBusinessSale(
       throw new AppError(409, "This sale has already been voided");
     }
 
-    const paid = decimalToCents(sale.amountPaid);
+    // The part SHA was to pay is not the patient's money: it is not refunded, and its claim is cancelled.
+    const [shaClaim] = await tx.$queryRaw<{ amount: string }[]>`select amount::text from pharmacy_claims where sale_id = ${saleId} and status <> 'cancelled'`.catch(() => [] as { amount: string }[]);
+    const shaShare = shaClaim ? decimalToCents(shaClaim.amount) : 0n;
+    const paid = decimalToCents(sale.amountPaid) - shaShare;
     let refundMethod = "";
 
     if (paid > 0n) {
@@ -476,6 +479,7 @@ export async function voidBusinessSale(
       });
     }
 
+    if (shaClaim) await tx.$executeRaw`update pharmacy_claims set status = 'cancelled', settled_at = coalesce(settled_at, now()), note = coalesce(note, 'Sale voided') where sale_id = ${saleId}`;
     const updated = await tx.sale.update({
       where: { id: saleId },
       data: { status: "voided", paymentStatus: paid > 0n ? "refunded" : "voided" },

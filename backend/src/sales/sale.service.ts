@@ -5,7 +5,7 @@ import { balanceOf, earnPoints, loyaltySettings, parseRedeemPoints, redeemPoints
 import { requirePublicId } from "../lib/public-id.js";
 import { AppError } from "../lib/errors.js";
 import { signDocument } from "../etims/signing.js";
-import { afterSale, checkPrescriptions, type Dispensing } from "../pharmacy/pharmacy.js";
+import { afterSale, checkPrescriptions, pharmacyEnabled, recordShaShare, type Dispensing } from "../pharmacy/pharmacy.js";
 import { checkedPaymentReference, isMpesaClash, MPESA_CLASH_MESSAGE } from "../lib/mpesa.js";
 import {
   priceSale,
@@ -277,6 +277,8 @@ type CreateSaleOptions = {
   trustedPrices?: boolean | undefined;
   /** Pharmacy module: who the medicine was dispensed to (needed for prescription-only items). */
   dispensing?: Dispensing | undefined;
+  /** Pharmacy: the part of the total SHA will pay (the till sends the whole total as paid). */
+  shaCover?: number | undefined;
 };
 
 type SaleRecord = {
@@ -359,10 +361,20 @@ function cleanIdempotencyKey(key: string | undefined) {
 export async function createBusinessSale(...args: Parameters<typeof createBusinessSaleCore>) {
   const dispensing = args[3]?.dispensing;
   await checkPrescriptions(BigInt(args[0]), (args[2].items ?? []).map((i) => String(i.productId)), dispensing);
+  const shaCover = args[3]?.shaCover ?? 0;
+  if (shaCover) {
+    if (!Number.isFinite(shaCover) || shaCover < 0) throw new AppError(400, "SHA amount is not valid");
+    if (!(await pharmacyEnabled(BigInt(args[0])))) throw new AppError(403, "Pharmacy is not included in this business's package. Contact support to add it.");
+    if (!dispensing?.shaMemberNo?.trim()) throw new AppError(400, "Enter the patient's SHA member number.");
+    if (args[2].mpesaPaymentRequestId !== undefined || args[2].pesapalPaymentRequestId !== undefined) throw new AppError(400, "Take the patient's share by cash, card or a typed M-PESA code when SHA covers part of the bill.");
+  }
   const sale = await createBusinessSaleCore(...args);
   const [row] = await prisma.$queryRaw<{ id: bigint }[]>`select id from sales where public_id = ${sale.id}::uuid and business_id = ${BigInt(args[0])}`;
   if (!row) return { ...sale, etims: null };
-  if (!(sale as { idempotentReplay?: boolean }).idempotentReplay) await afterSale(BigInt(args[0]), row.id, args[1], dispensing);
+  if (!(sale as { idempotentReplay?: boolean }).idempotentReplay) {
+    await afterSale(BigInt(args[0]), row.id, args[1], dispensing, shaCover > 0);
+    if (shaCover > 0) await recordShaShare(BigInt(args[0]), row.id, args[1], shaCover, dispensing);
+  }
   const r = await signDocument(BigInt(args[0]), row.id, "NS");
   return { ...sale, etims: r.status === "off" ? null : r };
 }

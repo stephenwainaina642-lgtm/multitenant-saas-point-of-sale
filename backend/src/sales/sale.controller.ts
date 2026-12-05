@@ -130,6 +130,7 @@ export async function createSaleController(
       channel,
       notes,
       dispensing,
+      shaCover,
       items,
     } = req.body;
 
@@ -215,6 +216,7 @@ export async function createSaleController(
       {
         branchId: req.branchId,
         ...(dispensing && typeof dispensing === "object" && { dispensing }),
+        ...(shaCover !== undefined && shaCover !== null && Number(shaCover) > 0 && { shaCover: Number(shaCover) }),
         idempotencyKey: Array.isArray(req.headers["idempotency-key"])
           ? undefined
           : req.headers["idempotency-key"],
