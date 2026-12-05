@@ -1,0 +1,73 @@
+import { createHash, randomBytes } from "node:crypto";
+import prisma from "../lib/prisma.js";
+import { AppError } from "../lib/errors.js";
+import { resolvePermissions } from "../auth/permissions.js";
+import { ask, type Answer } from "./assistant.js";
+
+/**
+ * Voice keys: a long secret a person puts in their phone's assistant (an iPhone Shortcut, an Android voice app).
+ * The key can only ask the assistant's read-only questions, for one business, as one person with that person's current permissions.
+ * Only a hash is stored, so a key is shown once and cannot be recovered; a lost key is revoked and replaced.
+ */
+const hash = (key: string) => createHash("sha256").update(key).digest("hex");
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export async function createKey(businessId: bigint, userId: bigint, labelRaw: unknown) {
+  const label = typeof labelRaw === "string" ? labelRaw.trim() : "";
+  if (!label) throw new AppError(400, "Give this key a name, for example My iPhone");
+  if (label.length > 60) throw new AppError(400, "The name is too long (60 characters at most)");
+  const [n] = await prisma.$queryRaw<{ n: number }[]>`select count(*)::int as n from assistant_keys where business_id = ${businessId} and user_id = ${userId} and revoked_at is null`;
+  if (n!.n >= 5) throw new AppError(409, "You already have 5 active voice keys. Revoke one you no longer use first.");
+  const key = `nxv_${randomBytes(24).toString("base64url")}`;
+  const [row] = await prisma.$queryRaw<{ id: string }[]>`insert into assistant_keys (business_id, user_id, label, key_hash, hint) values (${businessId}, ${userId}, ${label}, ${hash(key)}, ${key.slice(-4)}) returning public_id::text as id`;
+  return { id: row!.id, label, key, hint: key.slice(-4) };
+}
+
+export async function listKeys(businessId: bigint, userId: bigint) {
+  const rows = await prisma.$queryRaw<{ id: string; label: string; hint: string; created_at: Date; last_used_at: Date | null; revoked_at: Date | null }[]>`
+    select public_id::text as id, label, hint, created_at, last_used_at, revoked_at from assistant_keys where business_id = ${businessId} and user_id = ${userId} order by created_at desc limit 50`;
+  return rows.map((r) => ({ id: r.id, label: r.label, hint: r.hint, createdAt: r.created_at, lastUsedAt: r.last_used_at, revoked: r.revoked_at !== null }));
+}
+
+export async function revokeKey(businessId: bigint, userId: bigint, publicId: string) {
+  if (!UUID.test(publicId)) throw new AppError(404, "Key not found");
+  const n = await prisma.$executeRaw`update assistant_keys set revoked_at = now() where public_id = ${publicId}::uuid and business_id = ${businessId} and user_id = ${userId} and revoked_at is null`;
+  if (!n) throw new AppError(404, "Key not found");
+}
+
+const hits = new Map<string, number[]>();
+function limited(id: string) {
+  const now = Date.now();
+  const recent = (hits.get(id) ?? []).filter((t) => now - t < 60_000);
+  recent.push(now);
+  hits.set(id, recent);
+  if (hits.size > 5000) for (const [k, v] of hits) if (v.every((t) => now - t > 60_000)) hits.delete(k);
+  return recent.length > 30;
+}
+
+/** What a voice assistant should read out: short, with money said as shillings. */
+export function speechOf(a: Answer): string {
+  const money = (s: string) => s.replace(/KSh\s?([\d,]+(?:\.\d+)?)/g, "$1 shillings");
+  if (a.intent === "unknown") return "Sorry, I did not understand. You can ask about sales, profit, expenses, best sellers, who owes you, or what is running low.";
+  const rows = (a.rows ?? []).slice(0, 3).map((r) => `${r.label.replace(/^\d+\.\s*/, "")}: ${money(r.value)}`);
+  return [money(a.answer), ...rows].join(". ").replace(/\.\./g, ".");
+}
+
+export async function voiceAsk(keyRaw: unknown, question: unknown) {
+  const key = typeof keyRaw === "string" ? keyRaw.trim() : "";
+  if (!/^nxv_[A-Za-z0-9_-]{20,80}$/.test(key)) throw new AppError(401, "Voice key is missing or not valid");
+  const [k] = await prisma.$queryRaw<{ id: bigint; business_id: bigint; user_id: bigint }[]>`select id, business_id, user_id from assistant_keys where key_hash = ${hash(key)} and revoked_at is null`;
+  if (!k) throw new AppError(401, "Voice key is missing or not valid");
+  if (limited(String(k.id))) throw new AppError(429, "Too many questions. Wait a minute and try again.");
+  // The person must still belong to the business, with a role that can see reports.
+  const m = await prisma.businessUser.findFirst({
+    where: { userId: k.user_id, businessId: k.business_id, isActive: true, business: { isActive: true, approvalStatus: "approved", deletedAt: null }, user: { isActive: true } },
+    include: { role: true, business: { select: { ownerUserId: true } } },
+  });
+  if (!m) throw new AppError(403, "This key no longer has access");
+  const perms = resolvePermissions(m.role.name, m.role.permissions, m.business.ownerUserId === k.user_id);
+  if (!perms.has("reports.view")) throw new AppError(403, "This person can no longer see reports");
+  await prisma.$executeRaw`update assistant_keys set last_used_at = now() where id = ${k.id}`;
+  const a = await ask(k.business_id, question);
+  return { speech: speechOf(a), answer: a };
+}
