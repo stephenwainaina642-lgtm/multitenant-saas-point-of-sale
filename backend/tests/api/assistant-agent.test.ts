@@ -109,6 +109,14 @@ describe("conversational assistant (pretend AI)", () => {
     expect((await converse(ctx({}, "k4"), "sell something")).speech).toBe("Which product?");
   });
 
+  it("falls back to the next model when Google says a model is not available", async () => {
+    const urls: string[] = [];
+    fake.mockImplementationOnce(async (u: any) => { urls.push(String(u)); return new Response('{"error":{"code":404}}', { status: 404 }); });
+    script = [[{ text: "Hello from the second model." }]];
+    expect((await converse(ctx({}, "k6"), "hello there")).speech).toBe("Hello from the second model.");
+    expect(urls[0]).toContain("gemini-3.5-flash-lite");
+  });
+
   it("a failed model call surfaces as an error so the caller can fall back", async () => {
     fake.mockImplementationOnce(async () => new Response("{}", { status: 500 }));
     await expect(converse(ctx({}, "k5"), "hello")).rejects.toThrow();
