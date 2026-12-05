@@ -95,6 +95,9 @@ export async function flushOutbox(): Promise<void> {
     for (const item of [...read()]) {
       if (item.status !== "waiting") continue;
       if (item.userName && currentUser() && item.userName !== currentUser()) continue; // someone else's sale
+      // The sign-in on this device belongs to one business; a sale for another business waits until someone signs in there.
+      const here = sessionStorage.getItem("pos_business_id");
+      if (here && item.businessId !== here) continue;
       if (!sessionStorage.getItem("pos_token")) { retryLater = true; break; } // signed out: wait for the next sign-in
       try {
         const res = await apiRequest<SentSale>("/sales", {
@@ -108,7 +111,8 @@ export async function flushOutbox(): Promise<void> {
         // The app returns to the sign-in screen and the queue is sent right after the next sign-in.
         if (err instanceof ApiError && (err.status === 401 || err.status === 402)) break; // 402: the subscription is restricted; the sale waits until it is renewed
         if (retryable(err)) {
-          write(read().map((q) => (q.key === item.key ? { ...q, attempts: q.attempts + 1 } : q)));
+          const why = err instanceof ApiError ? `Server answered ${err.status}: ${err.message}` : `No usable reply: ${err instanceof Error ? err.message : "connection problem"}`;
+          write(read().map((q) => (q.key === item.key ? { ...q, attempts: q.attempts + 1, error: why.slice(0, 300) } : q)));
           retryLater = true;
           break; // keep order; try again shortly
         }

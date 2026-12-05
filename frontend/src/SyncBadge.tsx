@@ -9,6 +9,7 @@ export default function SyncBadge() {
   const queue = useOutbox();
   const [open, setOpen] = useState(false);
   if (queue.length === 0) return null;
+  const here = sessionStorage.getItem("pos_business_id");
   const failed = queue.filter((q) => q.status === "failed").length;
   const waiting = queue.length - failed;
   return (
@@ -29,12 +30,16 @@ export default function SyncBadge() {
                   <div>
                     <strong>{money(q.receipt.total)}</strong> · {q.receipt.items.length} {q.receipt.items.length === 1 ? "item" : "items"} ·{" "}
                     {new Date(q.createdAt).toLocaleTimeString("en-KE", { timeStyle: "short" })}
-                    <div className="inventory-muted">{q.status === "failed" ? `Rejected: ${q.error}` : q.attempts > 0 ? "Waiting for a connection…" : "Sending…"}</div>
+                    <div className="inventory-muted">
+                      {q.status === "failed" ? `Rejected: ${q.error}`
+                        : here && q.businessId !== here ? "This sale belongs to another business. Sign in to that business to send it."
+                        : q.attempts > 0 ? `Waiting to retry. ${q.error ?? "No connection."}` : "Sending…"}
+                    </div>
                   </div>
-                  {q.status === "failed" && (
+                  {(q.status === "failed" || q.attempts >= 3) && (
                     <div className="sync-actions">
                       <button type="button" className="pos-secondary-button" onClick={() => retrySale(q.key)}>Try again</button>
-                      <button type="button" className="pos-secondary-button" onClick={() => { if (window.confirm("Discard this sale? It will NOT be recorded.")) discardSale(q.key); }}>Discard</button>
+                      <button type="button" className="pos-secondary-button" onClick={() => { if (window.confirm(`Discard this sale of ${money(q.receipt.total)}? It will NOT be recorded on the server and the stock will not change.`)) discardSale(q.key); }}>Discard</button>
                     </div>
                   )}
                 </li>
