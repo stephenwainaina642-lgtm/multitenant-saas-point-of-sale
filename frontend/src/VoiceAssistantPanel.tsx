@@ -4,7 +4,7 @@ import { apiRequest } from "./api/client";
 import AskNexa from "./AskNexa";
 import { useNotify } from "./useNotify";
 
-type Key = { id: string; label: string; hint: string; createdAt: string; lastUsedAt: string | null; revoked: boolean };
+type Key = { id: string; label: string; hint: string; createdAt: string; lastUsedAt: string | null; revoked: boolean; canAct?: boolean };
 
 /** Lets the owner's phone assistant ask the shop's numbers by voice (read-only), using a private key. */
 export default function VoiceAssistantPanel() {
@@ -13,6 +13,7 @@ export default function VoiceAssistantPanel() {
   const url = `${window.location.origin}/api/assistant/voice`;
   const [keys, setKeys] = useState<Key[]>([]);
   const [label, setLabel] = useState("My phone");
+  const [canAct, setCanAct] = useState(false);
   const [fresh, setFresh] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -28,7 +29,7 @@ export default function VoiceAssistantPanel() {
     e.preventDefault();
     setBusy(true); setError(""); setMessage("");
     try {
-      const r = await apiRequest<{ key: string }>("/assistant/keys", { method: "POST", token, businessId, body: { label } } as never);
+      const r = await apiRequest<{ key: string }>("/assistant/keys", { method: "POST", token, businessId, body: { label, canAct } } as never);
       setFresh(r.data?.key ?? null);
       await load();
     } catch (err) { setError(err instanceof Error ? err.message : "Could not create the key."); } finally { setBusy(false); }
@@ -48,11 +49,15 @@ export default function VoiceAssistantPanel() {
   return (
     <>
       <article className="panel" style={{ padding: 24, display: "grid", gap: 14 }}>
-        <div className="panel-heading"><div><h2><Mic size={18} aria-hidden="true" style={{ verticalAlign: "-3px" }} /> Voice assistant</h2><p>Ask your shop by voice, hands-free: "Hey Siri, ask nexaPOS". It answers out loud and shows nothing on screen.</p></div></div>
+        <div className="panel-heading"><div><h2><Mic size={18} aria-hidden="true" style={{ verticalAlign: "-3px" }} /> Voice assistant</h2><p>Talk to your shop by voice, back and forth: ask any question in your own words, and with actions allowed, record sales and move stock. It answers out loud.</p></div></div>
 
         <form onSubmit={(e) => void create(e)} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={60} required aria-label="Name for this key" placeholder="Name, e.g. My iPhone" style={{ flex: "1 1 180px", minWidth: 0 }} />
           <button type="submit" className="button-primary" disabled={busy}>{busy ? "Creating..." : "Create a voice key"}</button>
+          <label style={{ flex: "1 1 100%", display: "flex", gap: 8, alignItems: "flex-start", fontSize: 14, lineHeight: 1.5 }}>
+            <input type="checkbox" checked={canAct} onChange={(e) => setCanAct(e.target.checked)} style={{ marginTop: 3 }} />
+            <span><strong>Allow actions.</strong> Let this key record sales and move stock by voice. It always reads the action back and saves only after you say yes, and only what your role allows.</span>
+          </label>
         </form>
 
         {fresh && (
@@ -72,7 +77,7 @@ export default function VoiceAssistantPanel() {
             <thead><tr><th>Name</th><th>Key ends</th><th>Last used</th><th></th></tr></thead>
             <tbody>{keys.map((k) => (
               <tr key={k.id} style={{ opacity: k.revoked ? 0.5 : 1 }}>
-                <td>{k.label}{k.revoked ? " (revoked)" : ""}</td><td>…{k.hint}</td>
+                <td>{k.label}{k.canAct ? " (can act)" : ""}{k.revoked ? " (revoked)" : ""}</td><td>…{k.hint}</td>
                 <td>{k.lastUsedAt ? new Date(k.lastUsedAt).toLocaleString("en-KE") : "never"}</td>
                 <td>{!k.revoked && <button type="button" className="button-secondary" onClick={() => void revoke(k.id)}>Revoke</button>}</td>
               </tr>))}</tbody>
@@ -99,7 +104,7 @@ export default function VoiceAssistantPanel() {
             <li>Create a voice key above.</li>
             <li>Send the <strong>Android setup link</strong> to your phone (copy it, then message it to yourself) and open it in <strong>Chrome</strong>. The link holds your key, so keep it private.</li>
             <li>In Chrome tap the menu (three dots), then <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li>
-            <li>Say <strong>"Hey Google, open Ask nexaPOS"</strong>, or tap its icon, and ask. It answers out loud.</li>
+            <li>Say <strong>"Hey Google, open Ask nexaPOS"</strong>, or tap its icon, and talk. It listens again after each answer. Say <strong>stop</strong> or tap the circle to end. Try: "Sell two Unga for cash", then "yes".</li>
           </ol>
           {fresh ? <button type="button" className="button-secondary" onClick={() => void copy(`${window.location.origin}/voice.html#key=${fresh}`, "Android setup link")}><Copy size={14} aria-hidden="true" /> Copy Android setup link</button> : <p style={{ fontSize: 13, color: "#5b6b62" }}>The setup link appears right after you create a key.</p>}
           <p style={{ fontSize: 13, lineHeight: 1.6, color: "#5b6b62" }}>The first question after a quiet spell can take up to a minute while the server wakes. If your phone will not speak on its own, tap the screen once and it reads the answer. Not yet tested on a real Android phone. Cortana no longer exists.</p>

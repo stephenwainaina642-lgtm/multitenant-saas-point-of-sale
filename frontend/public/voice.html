@@ -53,7 +53,9 @@
   var body = document.body, statusEl = document.getElementById("status"), answerEl = document.getElementById("answer");
   var mic = document.getElementById("mic"), setup = document.getElementById("setup"), keybox = document.getElementById("keybox"), forget = document.getElementById("forget");
   var Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
-  var rec = null, busy = false, lastSpeech = "";
+  var rec = null, busy = false, lastSpeech = "", talking = false, quiet = 0;
+  var END = /^(stop|goodbye|bye|thanks|thank you|that is all|that's all|enough|asante)\b/i;
+  function stopAll() { talking = false; quiet = 0; busy = false; try { if (rec) { rec.onend = null; rec.abort(); } } catch (e) {} try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {} state("idle", "Tap and ask"); }
 
   function getKey() { try { return localStorage.getItem(KEY_NAME) || ""; } catch (e) { return ""; } }
   function setKey(k) { try { localStorage.setItem(KEY_NAME, k); } catch (e) {} }
@@ -74,7 +76,7 @@
     u.lang = "en-KE";
     var started = false;
     u.onstart = function () { started = true; state("speaking", "Speaking"); };
-    u.onend = function () { busy = false; state("idle", "Tap and ask"); if (then) then(); };
+    u.onend = function () { busy = false; state("idle", "Tap and ask"); if (then) then(); if (talking) setTimeout(function () { if (talking && !busy) listen(true); }, 350); };
     u.onerror = function () { busy = false; answerEl.textContent = text; state("idle", "Tap to hear again"); };
     ss.speak(u);
     // Some phones refuse to speak before a tap. Then show the answer and let one tap read it.
@@ -91,13 +93,14 @@
       .then(function (r) {
         clearTimeout(slow);
         if (r.status === 200 && r.j.speech) return say(r.j.speech);
-        if (r.status === 401) { try { localStorage.removeItem(KEY_NAME); } catch (e) {} showSetup(); return say("This voice key is not valid. Paste a new one."); }
+        if (r.status === 401) { talking = false; try { localStorage.removeItem(KEY_NAME); } catch (e) {} showSetup(); return say("This voice key is not valid. Paste a new one."); }
         say(r.j.message || "Something went wrong. Try again.");
       })
-      .catch(function () { clearTimeout(slow); say("I could not reach nexaPOS. Check the internet and try again."); });
+      .catch(function () { clearTimeout(slow); talking = false; say("I could not reach nexaPOS. Check the internet and try again."); });
   }
 
-  function listen() {
+  function listen(again) {
+    if (busy && !again) { stopAll(); return; }
     if (busy) return;
     if (!getKey()) { showSetup(); return; }
     if (lastSpeech && statusEl.textContent.indexOf("Tap to hear") === 0) { var t = lastSpeech; answerEl.textContent = ""; return say(t); }
@@ -105,15 +108,15 @@
     busy = true;
     rec = new Rec(); rec.lang = "en-KE"; rec.interimResults = false; rec.maxAlternatives = 1;
     var got = false;
-    rec.onresult = function (e) { got = true; var q = e.results[0][0].transcript; answerEl.textContent = ""; ask(q); };
+    rec.onresult = function (e) { got = true; quiet = 0; var q = e.results[0][0].transcript; answerEl.textContent = q; if (END.test(q.trim())) { stopAll(); state("idle", "Tap and ask"); return; } ask(q); };
     rec.onerror = function (e) {
       busy = false;
-      if (e.error === "not-allowed" || e.error === "service-not-allowed") state("idle", "Allow the microphone for this app, then tap again");
-      else if (e.error === "no-speech") state("idle", "I did not hear anything. Tap and ask");
-      else state("idle", "Could not listen. Tap to try again");
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") { talking = false; state("idle", "Allow the microphone for this app, then tap again"); }
+      else if (e.error === "no-speech") { quiet++; if (talking && quiet < 2) { setTimeout(function () { if (talking) listen(true); }, 200); } else { talking = false; quiet = 0; state("idle", "I did not hear anything. Tap and ask"); } }
+      else { talking = false; state("idle", "Could not listen. Tap to try again"); }
     };
     rec.onend = function () { if (!got && busy) { busy = false; if (body.dataset.state === "listening") state("idle", "Tap and ask"); } };
-    try { rec.start(); state("listening", "Listening"); } catch (e) { busy = false; state("idle", "Tap and ask"); }
+    try { talking = true; rec.start(); state("listening", answerEl.textContent && talking ? "Listening" : "Listening"); } catch (e) { busy = false; state("idle", "Tap and ask"); }
   }
 
   function showSetup() { setup.style.display = "grid"; forget.hidden = true; state("idle", "Add your voice key"); }

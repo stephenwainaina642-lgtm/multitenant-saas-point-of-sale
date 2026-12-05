@@ -17,7 +17,7 @@ router.post("/ask", authenticate, requireBusinessAccess, requirePermission("repo
 const fail = (res: Response, next: NextFunction) => (e: unknown) => (e instanceof AppError ? res.status(e.status).json({ success: false, message: e.message }) : next(e));
 const mine = [authenticate, requireBusinessAccess, requirePermission("reports.view")];
 router.get("/keys", ...mine, (req: BusinessRequest, res, next) => { listKeys(req.businessId!, BigInt(req.user!.userId)).then((data) => res.json({ success: true, data })).catch(fail(res, next)); });
-router.post("/keys", ...mine, (req: BusinessRequest, res, next) => { createKey(req.businessId!, BigInt(req.user!.userId), req.body?.label).then((data) => res.status(201).json({ success: true, data })).catch(fail(res, next)); });
+router.post("/keys", ...mine, (req: BusinessRequest, res, next) => { createKey(req.businessId!, BigInt(req.user!.userId), req.body?.label, req.body?.canAct).then((data) => res.status(201).json({ success: true, data })).catch(fail(res, next)); });
 router.delete("/keys/:id", ...mine, (req: BusinessRequest, res, next) => { revokeKey(req.businessId!, BigInt(req.user!.userId), String(req.params.id)).then(() => res.json({ success: true, message: "Key revoked" })).catch(fail(res, next)); });
 
 // Called by a phone assistant, not a browser: the voice key in the header is the only credential.
