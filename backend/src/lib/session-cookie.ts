@@ -73,6 +73,8 @@ export function csrfGuard(allowedOrigins: string[], sameHostOk = false) {
   return (req: Request, res: Response, next: NextFunction) => {
     if (["GET", "HEAD", "OPTIONS"].includes(req.method)) return next();
     if (req.headers.authorization) return next();
+    // Voice assistant: authenticated by its own key, never by the cookie. A website cannot add this header cross-site (CORS does not allow it).
+    if (req.headers["x-voice-key"] && req.path === "/api/assistant/voice") return next();
     if (!readCookie(req, SESSION_COOKIE) && !readCookie(req, PLATFORM_COOKIE)) return next();
     const origin = req.headers.origin;
     // Offline install: the till's address is whatever the server PC's address is, so "ours" means the page
