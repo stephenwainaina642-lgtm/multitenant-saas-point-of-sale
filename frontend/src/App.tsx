@@ -11,7 +11,7 @@ import SalesWorkspace from "./SalesWorkspace";
 import CustomersWorkspace from "./CustomersWorkspace";
 import LaybyWorkspace from "./LaybyWorkspace";
 import PharmacyWorkspace from "./PharmacyWorkspace";
-import AskNexa from "./AskNexa";
+import VoiceAssistantPanel from "./VoiceAssistantPanel";
 import SuppliersWorkspace from "./SuppliersWorkspace";
 import PurchasesWorkspace from "./PurchasesWorkspace";
 import ExpensesWorkspace from "./ExpensesWorkspace";
@@ -356,8 +356,6 @@ function App() {
             )}
           </section>
 
-          {activePage === "Dashboard" && can("reports.view") && <AskNexa />}
-
           {notice && (
             <div className="notice">
               <span>{notice}</span>
@@ -415,6 +413,7 @@ function App() {
               <PaperPanel />
               <ChangePasswordPanel />
               <OfflineSigninPanel />
+              {can("reports.view") && <VoiceAssistantPanel />}
               <p style={{ fontSize: 13 }}><LegalLinks />.</p>
             </div>
           ) : activePage === "Settings" && can("settings.manage") ? (
@@ -428,6 +427,7 @@ function App() {
               <SupportPanel />
               <ChangePasswordPanel />
               <OfflineSigninPanel />
+              {can("reports.view") && <VoiceAssistantPanel />}
               <p style={{ fontSize: 13, padding: "0 4px 24px" }}><LegalLinks />.</p>
             </>
           ) : (
