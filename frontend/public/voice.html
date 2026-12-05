@@ -86,7 +86,7 @@
     state("thinking", "Thinking");
     answerEl.textContent = "";
     var slow = setTimeout(function () { statusEl.textContent = "One moment, waking up"; }, 7000);
-    fetch("/api/assistant/voice", { method: "POST", headers: { "Content-Type": "application/json", "X-Voice-Key": key }, body: JSON.stringify({ question: question }), cache: "no-store" })
+    fetch("/api/assistant/voice", { method: "POST", headers: { "Content-Type": "application/json", "X-Voice-Key": key, "X-Requested-With": "nexapos" }, credentials: "omit", body: JSON.stringify({ question: question }), cache: "no-store" })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, j: j }; }); })
       .then(function (r) {
         clearTimeout(slow);
