@@ -7,7 +7,7 @@ import { enqueueSale, setSyncedHandler } from "./salesOutbox";
 import { readOfflineCache, saveOfflineCache } from "./offlineCache";
 import { hasModule } from "./modules";
 import ReceiptModal, { type ReceiptData } from "./ReceiptModal";
-import { Banknote, CreditCard, Globe, Landmark, Minus, Plus, Printer, ReceiptText, RefreshCw, Search, ShoppingBag, Smartphone, Trash2 } from "lucide-react";
+import { Banknote, Camera, CreditCard, Globe, Landmark, Minus, Plus, Printer, ReceiptText, RefreshCw, Search, ShoppingBag, Smartphone, Trash2 } from "lucide-react";
 import { checkName, checkPhone, cleanName, cleanPhone, PHONE_PROPS } from "./validation";
 import { money, plainAmount } from "./money";
 import { centsToNumber, computeVat, type VatSettings } from "./vatMath";
@@ -16,6 +16,7 @@ import MpesaStkPanel, { type StkMode, type StkRequest } from "./integrations/Mpe
 import "./integrations/integrations.css";
 import { newId } from "./newId";
 import "./pos-premium.css";
+import BarcodeScanner, { type ScanFeedback } from "./BarcodeScanner";
 import { DispensingForm, emptyDispensing, loadRxProducts } from "./PharmacyWorkspace";
 
 type Product = {
@@ -69,6 +70,7 @@ export default function PointOfSaleWorkspace() {
   const [pspRequest, setPspRequest] = useState<PesapalRequest | null>(null);
   const [notes, setNotes] = useState("");
   const [disp, setDisp] = useState(emptyDispensing);
+  const [scanning, setScanning] = useState(false);
   const [shaOn, setShaOn] = useState(false);
   const [shaCover, setShaCover] = useState("");
   const [rxMap, setRxMap] = useState<Map<string, boolean>>(new Map());
@@ -348,7 +350,7 @@ export default function PointOfSaleWorkspace() {
   }, [total, amountPaidManuallyEdited, shaOn, shaCover]);
 
   /** A barcode scanner types the code and presses Enter: add that exact product to the cart. */
-  function scanCode(raw: string) {
+  function scanCode(raw: string): ScanFeedback {
     const code = raw.trim().toLowerCase();
     if (!code) return;
     const product =
@@ -357,10 +359,11 @@ export default function PointOfSaleWorkspace() {
     if (!product) {
       setMessage("");
       setError(`No active product has the barcode or SKU "${raw.trim()}".`);
-      return;
+      return { ok: false, text: `No product with code ${raw.trim()}` };
     }
     setProductSearch("");
     addProduct(product.id);
+    return { ok: true, text: `Added ${product.name}` };
   }
 
   function addProduct(productId: string = selectedProductId) {
@@ -719,8 +722,14 @@ export default function PointOfSaleWorkspace() {
                     if (matches[0]) addFromSearch(matches[0].id);
                     else setError(`No product matches "${productSearch.trim()}".`);
                   }}
+                  style={{ paddingRight: 56 }}
                 />
+                <button type="button" onClick={() => setScanning(true)} aria-label="Scan barcodes with the camera" title="Scan with the camera"
+                  style={{ position: "absolute", right: 6, top: "50%", transform: "translateY(-50%)", zIndex: 2, width: 42, height: 42, minHeight: 0, padding: 0, display: "grid", placeItems: "center", border: "1px solid #cfe3d6", borderRadius: 10, background: "#eef7f1", color: "#14532d", cursor: "pointer" }}>
+                  <Camera size={20} aria-hidden="true" />
+                </button>
               </div>
+              {scanning && <BarcodeScanner continuous title="Scan items" onScan={scanCode} onClose={() => setScanning(false)} />}
 
               {posCategories.length > 0 && (
                 <div className="pos-chips" role="tablist" aria-label="Categories">
