@@ -7,7 +7,7 @@
       "destination": "https://multitenant-saas-point-of-sale.onrender.com/api/:path*"
     },
     {
-      "source": "/((?!sw\\.js|manifest\\.webmanifest|icon-.*\\.png|favicon\\.svg|assets/).*)",
+      "source": "/((?!sw\\.js|voice\\.html|voice\\.webmanifest|manifest\\.webmanifest|icon-.*\\.png|favicon\\.svg|assets/).*)",
       "destination": "/index.html"
     }
   ],

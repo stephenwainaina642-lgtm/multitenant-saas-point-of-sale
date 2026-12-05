@@ -95,7 +95,14 @@ export default function VoiceAssistantPanel() {
         </details>
         <details>
           <summary style={{ cursor: "pointer", fontWeight: 600 }}>Android</summary>
-          <p style={{ fontSize: 14, lineHeight: 1.6 }}>Android has no built-in way to call a private address by voice. The free <strong>HTTP Shortcuts</strong> app can do the same job: make a shortcut that sends a POST to the address above with the header <strong>X-Voice-Key</strong> and a JSON body <code>{"{ \"question\": \"…\" }"}</code>, and turn on <strong>speak the response</strong>. I have not tested this on an Android phone. Cortana no longer exists, so there is nothing to link there.</p>
+          <ol style={{ fontSize: 14, lineHeight: 1.7, paddingLeft: 20, margin: "8px 0" }}>
+            <li>Create a voice key above.</li>
+            <li>Send the <strong>Android setup link</strong> to your phone (copy it, then message it to yourself) and open it in <strong>Chrome</strong>. The link holds your key, so keep it private.</li>
+            <li>In Chrome tap the menu (three dots), then <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li>
+            <li>Say <strong>"Hey Google, open Ask nexaPOS"</strong>, or tap its icon, and ask. It answers out loud.</li>
+          </ol>
+          {fresh ? <button type="button" className="button-secondary" onClick={() => void copy(`${window.location.origin}/voice.html#key=${fresh}`, "Android setup link")}><Copy size={14} aria-hidden="true" /> Copy Android setup link</button> : <p style={{ fontSize: 13, color: "#5b6b62" }}>The setup link appears right after you create a key.</p>}
+          <p style={{ fontSize: 13, lineHeight: 1.6, color: "#5b6b62" }}>The first question after a quiet spell can take up to a minute while the server wakes. If your phone will not speak on its own, tap the screen once and it reads the answer. Not yet tested on a real Android phone. Cortana no longer exists.</p>
         </details>
       </article>
 
