@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Activity, Building2, Home, LayoutGrid, LogOut, RefreshCw, Search, ShieldCheck, X } from "lucide-react";
+import { Activity, Building2, ChevronRight, Home, LayoutGrid, LogOut, RefreshCw, Search, ShieldCheck, X } from "lucide-react";
 import PasswordInput from "./PasswordInput";
 import PlatformAdmin from "./PlatformAdmin";
-import { apiRequest, SESSION_MARKER } from "./api/client";
+import { API_BASE_URL, apiRequest, SESSION_MARKER } from "./api/client";
 import { money } from "./money";
 
 /**
@@ -54,8 +54,12 @@ export default function AdminApp() {
   const [reason, setReason] = useState("");
   const [mods, setMods] = useState<string[]>([]);
   const [note, setNote] = useState("");
+  const [probe, setProbe] = useState<{ ms: number; db: boolean; at: Date } | null>(null);
 
   const load = useCallback(async () => {
+    // Real health probe: round trip to the API and whether it can reach its database.
+    const t0 = performance.now();
+    fetch(`${API_BASE_URL}/health/ready`, { cache: "no-store" }).then((r) => setProbe({ ms: Math.round(performance.now() - t0), db: r.ok, at: new Date() })).catch(() => setProbe({ ms: Math.round(performance.now() - t0), db: false, at: new Date() }));
     try {
       const [o, a, me] = await Promise.all([
         apiRequest<Overview>("/platform/overview", { token: SESSION_MARKER }),
@@ -115,23 +119,31 @@ export default function AdminApp() {
     return (data?.businesses ?? []).filter((b) => (filter === "all" || (filter === "pending" ? status(b) === "pending" : filter === "active" ? status(b) === "active" : status(b) === "suspended")) && (!s || `${b.name} ${b.ownerName ?? ""} ${b.ownerEmail ?? ""}`.toLowerCase().includes(s)));
   }, [data, q, filter]);
   const pending = (data?.businesses ?? []).filter((b) => status(b) === "pending");
+  const DAY = 86400000;
+  const dormant = (data?.businesses ?? []).filter((b) => status(b) === "active" && (b.lastSaleAt ? Date.now() - new Date(b.lastSaleAt).getTime() > 14 * DAY : Date.now() - new Date(b.createdAt).getTime() > 7 * DAY));
+  const suspended = (data?.businesses ?? []).filter((b) => status(b) === "suspended");
+  const top = [...(data?.businesses ?? [])].sort((a, b) => Number(b.sales30dTotal) - Number(a.sales30dTotal)).filter((b) => Number(b.sales30dTotal) > 0).slice(0, 6);
+  const topMax = Math.max(1, ...top.map((b) => Number(b.sales30dTotal)));
+  const counts = { all: data?.businesses.length ?? 0, pending: pending.length, active: (data?.businesses ?? []).filter((b) => status(b) === "active").length, suspended: suspended.length };
   const sales30 = (data?.businesses ?? []).reduce((n, b) => n + Number(b.sales30dTotal || 0), 0);
   const nameOf = (id: string | null) => data?.businesses.find((b) => b.id === id)?.name ?? "";
 
   if (!token) {
     return (
       <main className="pa pa-login">
-        <div className="pa-mark" aria-hidden="true"><ShieldCheck size={34} strokeWidth={1.7} /></div>
-        <h1>nexaPOS Control</h1>
-        <p className="pa-sub">Platform owner sign-in</p>
-        <form onSubmit={signIn} className="pa-form">
-          <input type="email" placeholder="Admin e-mail" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} autoComplete="username" required />
-          <PasswordInput placeholder="Password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} autoComplete="current-password" required />
-          <input inputMode="numeric" maxLength={6} placeholder="6-digit authenticator code" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.replace(/\D/g, "") })} autoComplete="one-time-code" required />
-          {error && <p className="pa-error" role="alert">{error}</p>}
-          <button className="pa-btn pa-btn-gold" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
-        </form>
-        <p className="pa-foot">Restricted area. Every action is logged.</p>
+        <div className="pa-login-card">
+          <div className="pa-login-head"><ShieldCheck size={22} strokeWidth={1.6} /><span>nexaPOS / control plane</span></div>
+          <h1>Authenticate</h1>
+          <p className="pa-sub">Platform operator access. Email, password and a 6-digit TOTP code.</p>
+          <form onSubmit={signIn} className="pa-form">
+            <label className="pa-lbl">identity<input type="email" placeholder="operator@domain" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} autoComplete="username" required /></label>
+            <label className="pa-lbl">secret<PasswordInput placeholder="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} autoComplete="current-password" required /></label>
+            <label className="pa-lbl">totp<input className="pa-mono" inputMode="numeric" maxLength={6} placeholder="000000" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.replace(/\D/g, "") })} autoComplete="one-time-code" required /></label>
+            {error && <p className="pa-error" role="alert">{error}</p>}
+            <button className="pa-btn pa-btn-primary" disabled={busy}>{busy ? "authenticating…" : "Sign in"}</button>
+          </form>
+          <p className="pa-foot">Restricted. Every action is written to the audit log.</p>
+        </div>
       </main>
     );
   }
@@ -139,96 +151,119 @@ export default function AdminApp() {
   return (
     <div className="pa pa-shell">
       <header className="pa-top">
-        <div className="pa-brand"><span className="pa-dot" /> <strong>nexaPOS Control</strong></div>
+        <div className="pa-brand"><span className="pa-glyph">n</span><strong>control</strong><span className="pa-env">prod</span>{admin && <small>@{admin.toLowerCase()}</small>}</div>
         <div className="pa-top-actions">
-          <button className="pa-icon" onClick={() => void load()} aria-label="Refresh"><RefreshCw size={18} /></button>
-          <button className="pa-icon" onClick={() => void signOut()} aria-label="Sign out"><LogOut size={18} /></button>
+          <button className="pa-icon" onClick={() => void load()} aria-label="Refresh"><RefreshCw size={17} /></button>
+          <button className="pa-icon" onClick={() => void signOut()} aria-label="Sign out"><LogOut size={17} /></button>
         </div>
       </header>
+      <div className="pa-status" role="status">
+        <span className={`pa-led ${!probe ? "wait" : probe.db ? (probe.ms > 2500 ? "warn" : "ok") : "bad"}`} />
+        <span>{!probe ? "probing…" : probe.db ? (probe.ms > 2500 ? "api slow (cold start?)" : "all systems nominal") : "database unreachable"}</span>
+        <span className="pa-sep" />
+        <span>api {probe ? `${probe.ms}ms` : "–"}</span>
+        <span className="pa-sep" />
+        <span>db {probe ? (probe.db ? "ok" : "down") : "–"}</span>
+        <span className="pa-fill" />
+        <span>{(probe?.at ?? new Date()).toLocaleTimeString("en-KE", { hour: "2-digit", minute: "2-digit", hour12: false })}</span>
+      </div>
 
       <div className={tab === "console" ? "pa-body pa-console" : "pa-body"}>
         {error && <p className="pa-error pa-banner" role="alert">{error}</p>}
         {note && <p className="pa-note" role="status" onClick={() => setNote("")}>{note}</p>}
 
         {tab === "home" && (<>
-          <p className="pa-hello">Hello{admin ? `, ${admin}` : ""}</p>
-          <section className="pa-hero">
-            <span>Sales across all businesses, last 30 days</span>
-            <strong>{kes(sales30)}</strong>
-            <span>{data?.totals.businesses ?? 0} businesses · {data?.totals.users ?? 0} users</span>
+          <section className="pa-metrics">
+            <div className="pa-metric pa-wide"><span className="pa-k">sales_30d · all businesses</span><strong className="pa-v pa-xl">{kes(sales30)}</strong></div>
+            <button className="pa-metric" onClick={() => { setFilter("all"); setTab("businesses"); }}><span className="pa-k">businesses</span><strong className="pa-v">{data?.totals.businesses ?? 0}</strong></button>
+            <button className="pa-metric" onClick={() => { setFilter("active"); setTab("businesses"); }}><span className="pa-k">active_30d</span><strong className="pa-v">{data?.totals.activeLast30Days ?? 0}<small>/{data?.totals.businesses ?? 0}</small></strong></button>
+            <div className="pa-metric"><span className="pa-k">users</span><strong className="pa-v">{data?.totals.users ?? 0}</strong></div>
+            <button className="pa-metric" onClick={() => { setFilter("pending"); setTab("businesses"); }}><span className="pa-k">awaiting_approval</span><strong className={`pa-v ${pending.length ? "pa-amber" : ""}`}>{pending.length}</strong></button>
           </section>
-          <section className="pa-kpis">
-            <button onClick={() => { setFilter("active"); setTab("businesses"); }}><b>{data?.totals.activeLast30Days ?? 0}</b><span>Active, 30 days</span></button>
-            <button onClick={() => { setFilter("pending"); setTab("businesses"); }} className={pending.length ? "pa-attn" : ""}><b>{data?.totals.pending ?? 0}</b><span>Waiting approval</span></button>
-            <button onClick={() => { setFilter("suspended"); setTab("businesses"); }}><b>{data?.totals.suspended ?? 0}</b><span>Suspended</span></button>
-            <button onClick={() => { setFilter("all"); setTab("businesses"); }}><b>{data?.totals.businesses ?? 0}</b><span>All businesses</span></button>
+
+          <section className="pa-panel">
+            <h2><span>attention</span><em>{pending.length + suspended.length + dormant.length}</em></h2>
+            {pending.length + suspended.length + dormant.length === 0 ? <p className="pa-empty">queue empty. nothing needs you.</p> : (<>
+              {pending.map((b) => <button key={b.id} className="pa-q" onClick={() => openBiz(b)}><span className="pa-led warn" /><span><strong>{b.name}</strong><small>approval pending · registered {ago(b.createdAt)}</small></span><ChevronRight size={16} /></button>)}
+              {suspended.map((b) => <button key={b.id} className="pa-q" onClick={() => openBiz(b)}><span className="pa-led bad" /><span><strong>{b.name}</strong><small>suspended</small></span><ChevronRight size={16} /></button>)}
+              {dormant.map((b) => <button key={b.id} className="pa-q" onClick={() => openBiz(b)}><span className="pa-led idle" /><span><strong>{b.name}</strong><small>{b.lastSaleAt ? `no sale since ${ago(b.lastSaleAt)}` : "no sales recorded yet"}</small></span><ChevronRight size={16} /></button>)}
+            </>)}
           </section>
-          {pending.length > 0 && (
-            <section className="pa-card">
-              <h2>Needs your decision</h2>
-              {pending.map((b) => (
-                <button key={b.id} className="pa-row" onClick={() => openBiz(b)}>
-                  <span><strong>{b.name}</strong><small>{b.ownerName ?? "Owner"} · registered {ago(b.createdAt)}</small></span><em className="pa-pill pa-pending">Review</em>
+
+          {top.length > 0 && (
+            <section className="pa-panel">
+              <h2><span>sales_30d by business</span></h2>
+              {top.map((b) => (
+                <button key={b.id} className="pa-bar" onClick={() => openBiz(b)}>
+                  <span className="pa-bar-name">{b.name}</span>
+                  <span className="pa-bar-val">{kes(b.sales30dTotal)}</span>
+                  <span className="pa-bar-track"><i style={{ width: `${Math.max(2, (Number(b.sales30dTotal) / topMax) * 100)}%` }} /></span>
                 </button>))}
             </section>)}
-          <section className="pa-card">
-            <h2>Recent activity</h2>
-            {audit.length === 0 ? <p className="pa-empty">Nothing yet.</p> : audit.slice(0, 5).map((a) => (
-              <div key={a.id} className="pa-log"><strong>{a.action.replace(/[._]/g, " ")}</strong><small>{nameOf(a.businessId) || "Platform"} · {a.adminName} · {ago(a.createdAt)}</small></div>))}
-            <button className="pa-link" onClick={() => setTab("activity")}>See all activity</button>
+
+          <section className="pa-panel">
+            <h2><span>audit tail</span><button className="pa-link" onClick={() => setTab("activity")}>all</button></h2>
+            {audit.length === 0 ? <p className="pa-empty">no events yet.</p> : audit.slice(0, 5).map((a) => (
+              <div key={a.id} className="pa-log"><time>{new Date(a.createdAt).toLocaleTimeString("en-KE", { hour: "2-digit", minute: "2-digit", hour12: false })}</time><span><strong>{a.action.replace(/[._]/g, " ")}</strong><small>{nameOf(a.businessId) || "platform"} · {a.adminName}</small></span></div>))}
           </section>
         </>)}
 
         {tab === "businesses" && (<>
-          <div className="pa-search"><Search size={18} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search business or owner" aria-label="Search" /></div>
-          <div className="pa-chips">
-            {(["all", "pending", "active", "suspended"] as const).map((f) => <button key={f} className={filter === f ? "on" : ""} onClick={() => setFilter(f)}>{f === "all" ? "All" : f === "pending" ? "Waiting" : f === "active" ? "Active" : "Suspended"}</button>)}
+          <div className="pa-search"><Search size={16} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="filter: name, owner, email" aria-label="Search" /></div>
+          <div className="pa-seg" role="tablist">
+            {(["all", "pending", "active", "suspended"] as const).map((f) => <button key={f} role="tab" aria-selected={filter === f} className={filter === f ? "on" : ""} onClick={() => setFilter(f)}>{f === "pending" ? "waiting" : f}<b>{counts[f]}</b></button>)}
           </div>
-          {list.length === 0 ? <p className="pa-empty">No businesses match.</p> : list.map((b) => (
-            <button key={b.id} className="pa-biz" onClick={() => openBiz(b)}>
-              <div className="pa-biz-top"><strong>{b.name}</strong><em className={`pa-pill pa-${status(b)}`}>{STATUS_LABEL[status(b)]}</em></div>
-              <small>{b.ownerName ?? "No owner"} · {b.businessType}</small>
-              <div className="pa-biz-nums"><span><b>{kes(b.sales30dTotal)}</b> last 30 days</span><span>Last sale {ago(b.lastSaleAt)}</span></div>
-            </button>))}
+          <section className="pa-panel pa-flush">
+            {list.length === 0 ? <p className="pa-empty">no match.</p> : list.map((b) => (
+              <button key={b.id} className="pa-biz" onClick={() => openBiz(b)}>
+                <span className={`pa-led ${status(b) === "active" ? "ok" : status(b) === "pending" ? "warn" : "bad"}`} />
+                <span className="pa-biz-main"><strong>{b.name}</strong><small>{b.ownerName ?? "no owner"} · {b.businessType === b.package ? b.package : `${b.businessType} · ${b.package}`}</small></span>
+                <span className="pa-biz-side"><b>{kes(b.sales30dTotal)}</b><small>{ago(b.lastSaleAt)}</small></span>
+              </button>))}
+          </section>
         </>)}
 
         {tab === "activity" && (<>
-          <h2 className="pa-h">Activity log</h2>
-          {audit.length === 0 ? <p className="pa-empty">Nothing yet.</p> : audit.map((a) => (
-            <div key={a.id} className="pa-card pa-logcard"><strong>{a.action.replace(/[._]/g, " ")}</strong><small>{nameOf(a.businessId) || "Platform"} · {a.adminName} · {new Date(a.createdAt).toLocaleString("en-KE", { dateStyle: "medium", timeStyle: "short" })}</small>{a.reason && <p>{a.reason}</p>}</div>))}
+          <section className="pa-panel pa-flush">
+            <h2><span>audit log</span><em>{audit.length}</em></h2>
+            {audit.length === 0 ? <p className="pa-empty">no events yet.</p> : audit.map((a) => (
+              <div key={a.id} className="pa-log pa-log-full"><time>{new Date(a.createdAt).toLocaleString("en-KE", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: false })}</time><span><strong>{a.action.replace(/[._]/g, " ")}</strong><small>{nameOf(a.businessId) || "platform"} · {a.adminName}</small>{a.reason && <em>{a.reason}</em>}</span></div>))}
+          </section>
         </>)}
 
         {tab === "console" && <div className="pa-paper"><PlatformAdmin /></div>}
       </div>
 
       <nav className="pa-nav" aria-label="Sections">
-        {([["home", "Home", Home], ["businesses", "Businesses", Building2], ["activity", "Activity", Activity], ["console", "Console", LayoutGrid]] as const).map(([id, label, Icon]) => (
+        {([["home", "overview", Home], ["businesses", "tenants", Building2], ["activity", "audit", Activity], ["console", "console", LayoutGrid]] as const).map(([id, label, Icon]) => (
           <button key={id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}><Icon size={22} strokeWidth={1.8} /><span>{label}</span></button>))}
       </nav>
 
       {open && (
         <div className="pa-sheet-wrap" onClick={() => setOpen(null)}>
           <div className="pa-sheet" role="dialog" aria-label={open.name} onClick={(e) => e.stopPropagation()}>
-            <div className="pa-sheet-head"><div><h2>{open.name}</h2><small>{open.ownerName ?? "No owner"}{open.ownerEmail ? ` · ${open.ownerEmail}` : ""}</small></div><button className="pa-icon" onClick={() => setOpen(null)} aria-label="Close"><X size={20} /></button></div>
-            <div className="pa-stats">
-              <div><b>{kes(open.sales30dTotal)}</b><span>Last 30 days</span></div>
-              <div><b>{open.sales30dCount}</b><span>Sales, 30 days</span></div>
-              <div><b>{open.users}</b><span>Users</span></div>
-              <div><b>{open.products}</b><span>Products</span></div>
-            </div>
-            <p className="pa-meta"><em className={`pa-pill pa-${status(open)}`}>{STATUS_LABEL[status(open)]}</em> {open.package === "hotel" ? "Hotel & restaurant" : "Retail"} package · registered {ago(open.createdAt)}</p>
+            <div className="pa-sheet-head"><div><h2>{open.name}</h2><small>{open.ownerName ?? "no owner"}{open.ownerEmail ? ` · ${open.ownerEmail}` : ""}</small></div><button className="pa-icon" onClick={() => setOpen(null)} aria-label="Close"><X size={18} /></button></div>
+            <dl className="pa-kv">
+              <div><dt>state</dt><dd><span className={`pa-led ${status(open) === "active" ? "ok" : status(open) === "pending" ? "warn" : "bad"}`} /> {STATUS_LABEL[status(open)].toLowerCase()}</dd></div>
+              <div><dt>package</dt><dd>{open.package}</dd></div>
+              <div><dt>sales_30d</dt><dd>{kes(open.sales30dTotal)} <small>({open.sales30dCount})</small></dd></div>
+              <div><dt>sales_all</dt><dd>{kes(open.salesTotal)} <small>({open.salesCount})</small></dd></div>
+              <div><dt>last_sale</dt><dd>{ago(open.lastSaleAt)}</dd></div>
+              <div><dt>users / products</dt><dd>{open.users} / {open.products}</dd></div>
+              <div><dt>registered</dt><dd>{ago(open.createdAt)}</dd></div>
+            </dl>
             {error && <p className="pa-error" role="alert">{error}</p>}
 
             {act ? (
               <form onSubmit={runAct} className="pa-form">
                 <h3>{ACT_LABEL[act]}</h3>
                 <textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason (kept in the activity log)" required rows={3} />
-                <div className="pa-two"><button type="button" className="pa-btn" onClick={() => setAct(null)}>Back</button><button className={`pa-btn ${act === "reject" || act === "suspend" ? "pa-btn-red" : "pa-btn-gold"}`} disabled={busy}>{busy ? "Working…" : `Confirm ${ACT_LABEL[act].toLowerCase()}`}</button></div>
+                <div className="pa-two"><button type="button" className="pa-btn" onClick={() => setAct(null)}>Back</button><button className={`pa-btn ${act === "reject" || act === "suspend" ? "pa-btn-danger" : "pa-btn-primary"}`} disabled={busy}>{busy ? "Working…" : `Confirm ${ACT_LABEL[act].toLowerCase()}`}</button></div>
               </form>
             ) : (<>
               <div className="pa-actions">
-                {open.approvalStatus === "pending" && <><button className="pa-btn pa-btn-gold" onClick={() => setAct("approve")}>Approve</button><button className="pa-btn pa-btn-red" onClick={() => setAct("reject")}>Reject</button></>}
-                {open.approvalStatus === "approved" && (open.isActive ? <button className="pa-btn pa-btn-red" onClick={() => setAct("suspend")}>Suspend</button> : <button className="pa-btn pa-btn-gold" onClick={() => setAct("reactivate")}>Reactivate</button>)}
+                {open.approvalStatus === "pending" && <><button className="pa-btn pa-btn-primary" onClick={() => setAct("approve")}>Approve</button><button className="pa-btn pa-btn-danger" onClick={() => setAct("reject")}>Reject</button></>}
+                {open.approvalStatus === "approved" && (open.isActive ? <button className="pa-btn pa-btn-danger" onClick={() => setAct("suspend")}>Suspend</button> : <button className="pa-btn pa-btn-primary" onClick={() => setAct("reactivate")}>Reactivate</button>)}
                 {open.approvalStatus === "approved" && <button className="pa-btn" onClick={() => setAct("reset-owner")}>Reset owner password</button>}
               </div>
               <form onSubmit={saveModules} className="pa-form">
@@ -239,7 +274,7 @@ export default function AdminApp() {
                 </div>
                 {Object.keys(MODULES).filter((m) => mods.includes(m)).join() !== Object.keys(MODULES).filter((m) => open.modules.includes(m)).join() && (<>
                   <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason for the change" required />
-                  <button className="pa-btn pa-btn-gold" disabled={busy}>{busy ? "Saving…" : "Save features"}</button>
+                  <button className="pa-btn pa-btn-primary" disabled={busy}>{busy ? "Saving…" : "Save features"}</button>
                 </>)}
               </form>
             </>)}
