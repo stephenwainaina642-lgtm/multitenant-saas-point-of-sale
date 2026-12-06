@@ -18,6 +18,21 @@ async function ownerAndModules(businessId: bigint, userId: bigint, needModule = 
   if (needModule && !b.modules.includes("assistant")) throw new AppError(403, "The voice assistant is not switched on for this business. Contact support to add it.");
   return new Set(b.modules);
 }
+/** Questions the AI may answer per business per day (Nairobi day). Env ASSISTANT_DAILY_LIMIT, default 300. */
+export const dailyLimit = () => { const n = Number(process.env.ASSISTANT_DAILY_LIMIT); return Number.isFinite(n) && n > 0 ? Math.floor(n) : 300; };
+export async function usageToday(businessId: bigint) {
+  const [r] = await prisma.$queryRaw<{ q: number }[]>`select coalesce(sum(questions), 0)::int as q from assistant_usage where business_id = ${businessId} and usage_date = (now() at time zone 'Africa/Nairobi')::date`;
+  return { today: r?.q ?? 0, limit: dailyLimit() };
+}
+/** Takes one question from today's allowance. False when it is used up. */
+async function takeQuestion(businessId: bigint): Promise<boolean> {
+  const limit = dailyLimit();
+  const rows = await prisma.$queryRaw<{ questions: number }[]>`
+    insert into assistant_usage (business_id, usage_date, questions) values (${businessId}, (now() at time zone 'Africa/Nairobi')::date, 1)
+    on conflict (business_id, usage_date) do update set questions = assistant_usage.questions + 1 where assistant_usage.questions < ${limit}
+    returning questions`;
+  return rows.length > 0;
+}
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function createKey(businessId: bigint, userId: bigint, labelRaw: unknown, canActRaw?: unknown) {
@@ -37,7 +52,7 @@ export async function listKeys(businessId: bigint, userId: bigint) {
   await ownerAndModules(businessId, userId, false);
   const rows = await prisma.$queryRaw<{ id: string; label: string; hint: string; created_at: Date; last_used_at: Date | null; revoked_at: Date | null; can_act: boolean }[]>`
     select public_id::text as id, label, hint, created_at, last_used_at, revoked_at, can_act from assistant_keys where business_id = ${businessId} and user_id = ${userId} order by created_at desc limit 50`;
-  return rows.map((r) => ({ id: r.id, label: r.label, hint: r.hint, createdAt: r.created_at, lastUsedAt: r.last_used_at, revoked: r.revoked_at !== null, canAct: r.can_act }));
+  return { keys: rows.map((r) => ({ id: r.id, label: r.label, hint: r.hint, createdAt: r.created_at, lastUsedAt: r.last_used_at, revoked: r.revoked_at !== null, canAct: r.can_act })), usage: await usageToday(businessId) };
 }
 
 export async function revokeKey(businessId: bigint, userId: bigint, publicId: string) {
@@ -82,7 +97,9 @@ export async function voiceAsk(keyRaw: unknown, question: unknown, langRaw?: unk
   const modules = await ownerAndModules(k.business_id, k.user_id);
   await prisma.$executeRaw`update assistant_keys set last_used_at = now() where id = ${k.id}`;
   let aiNote = "";
-  if (provider()) {
+  if (provider() && !(await takeQuestion(k.business_id))) {
+    aiNote = `Today's AI limit (${dailyLimit()} questions) is used up, so this is the basic assistant until tomorrow.`;
+  } else if (provider()) {
     if (typeof question !== "string" || !question.trim()) throw new AppError(400, "Say something first");
     try {
       const branchId = m.branchId ?? null;

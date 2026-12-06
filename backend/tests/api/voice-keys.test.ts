@@ -39,7 +39,9 @@ describe("voice keys", () => {
     expect(r.status, JSON.stringify(r.body)).toBe(201);
     key = r.body.data.key; keyId = r.body.data.id;
     expect(key).toMatch(/^nxv_[A-Za-z0-9_-]{20,}$/);
-    const list = (await call("GET", "/assistant/keys", owner)).body.data;
+    const listed = (await call("GET", "/assistant/keys", owner)).body.data;
+    expect(listed.usage).toMatchObject({ today: 0 });
+    const list = listed.keys;
     expect(JSON.stringify(list)).not.toContain(key);
     expect(list[0]).toMatchObject({ label: "My iPhone", hint: key.slice(-4), revoked: false });
     const [row] = await query<any>(`select key_hash from assistant_keys where public_id = $1::uuid`, [keyId]);

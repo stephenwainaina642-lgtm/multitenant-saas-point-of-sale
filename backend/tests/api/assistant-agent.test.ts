@@ -247,4 +247,20 @@ describe("conversational assistant (pretend AI)", () => {
     fake.mockImplementationOnce(async () => new Response("{}", { status: 500 }));
     await expect(converse(ctx({}, "k5"), "hello")).rejects.toThrow();
   });
+
+  it("stops using the AI after the daily allowance and says so", async () => {
+    await query(`update businesses set modules = array_append(modules, 'assistant') where id = $1 and not ('assistant' = any(modules))`, [t.businessId]);
+    const { createKey, voiceAsk, usageToday } = await import("../../src/assistant/voice-keys.js");
+    const made = await createKey(BigInt(t.businessId), BigInt(t.userId), "limit test");
+    process.env.ASSISTANT_DAILY_LIMIT = "2";
+    try {
+      script = [[{ text: "One." }], [{ text: "Two." }]];
+      expect((await voiceAsk(made.key, "hello one")).speech).toBe("One.");
+      expect((await voiceAsk(made.key, "hello two")).speech).toBe("Two.");
+      const third = await voiceAsk(made.key, "how much did i sell today") as any;
+      expect(third.aiNote).toMatch(/limit \(2 questions\) is used up/);
+      expect(third.speech).not.toBe("Two.");
+      expect(await usageToday(BigInt(t.businessId))).toMatchObject({ today: 2, limit: 2 });
+    } finally { delete process.env.ASSISTANT_DAILY_LIMIT; }
+  });
 });

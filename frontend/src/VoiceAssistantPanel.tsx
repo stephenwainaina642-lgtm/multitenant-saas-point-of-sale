@@ -12,6 +12,7 @@ export default function VoiceAssistantPanel() {
   const businessId = sessionStorage.getItem("pos_business_id") ?? "";
   const url = `${window.location.origin}/api/assistant/voice`;
   const [keys, setKeys] = useState<Key[]>([]);
+  const [usage, setUsage] = useState<{ today: number; limit: number } | null>(null);
   const [label, setLabel] = useState("My phone");
   const [canAct, setCanAct] = useState(false);
   const [fresh, setFresh] = useState<string | null>(null);
@@ -21,7 +22,7 @@ export default function VoiceAssistantPanel() {
   useNotify(error, message);
 
   const load = useCallback(async () => {
-    try { setKeys((await apiRequest<Key[]>("/assistant/keys", { token, businessId } as never)).data ?? []); } catch (e) { setError(e instanceof Error ? e.message : "Could not load keys."); }
+    try { const d = (await apiRequest<{ keys: Key[]; usage: { today: number; limit: number } }>("/assistant/keys", { token, businessId } as never)).data; setKeys(d?.keys ?? []); setUsage(d?.usage ?? null); } catch (e) { setError(e instanceof Error ? e.message : "Could not load keys."); }
   }, [token, businessId]);
   useEffect(() => { void load(); }, [load]);
 
@@ -72,6 +73,7 @@ export default function VoiceAssistantPanel() {
           </div>
         )}
 
+        {usage && <p style={{ fontSize: 13, color: usage.today >= usage.limit ? "#b91c1c" : "#5b6b62" }}>AI questions today: {usage.today} of {usage.limit}.{usage.today >= usage.limit ? " The basic assistant answers until tomorrow." : ""}</p>}
         {keys.length > 0 && (
           <div className="table-scroll"><table>
             <thead><tr><th>Name</th><th>Key ends</th><th>Last used</th><th></th></tr></thead>
