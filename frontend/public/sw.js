@@ -32,6 +32,7 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return; // third parties: leave alone
   if (url.pathname.startsWith("/api")) return; // never cache business data
   if (url.pathname === "/voice.html" || url.pathname === "/voice.webmanifest") return; // the separate voice page: always from the network, never the app shell
+  if (url.pathname === "/admin.html" || url.pathname === "/admin.webmanifest" || url.pathname.startsWith("/admin-")) return; // the platform owner's separate app
 
   // Opening the app: newest page when online, the saved one when not.
   if (req.mode === "navigate") {

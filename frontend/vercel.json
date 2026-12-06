@@ -7,11 +7,15 @@
       "destination": "https://multitenant-saas-point-of-sale.onrender.com/api/:path*"
     },
     {
-      "source": "/((?!sw\\.js|voice\\.html|voice\\.webmanifest|manifest\\.webmanifest|icon-.*\\.png|favicon\\.svg|assets/).*)",
+      "source": "/((?!sw\\.js|admin\\.html|admin\\.webmanifest|admin-.*\\.png|voice\\.html|voice\\.webmanifest|manifest\\.webmanifest|icon-.*\\.png|favicon\\.svg|assets/).*)",
       "destination": "/index.html"
     }
   ],
   "headers": [
+    {
+      "source": "/admin.html",
+      "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+    },
     {
       "source": "/voice.html",
       "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
