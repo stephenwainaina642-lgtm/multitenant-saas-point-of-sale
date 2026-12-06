@@ -129,3 +129,49 @@ export async function simulateC2b(c: DarajaCreds, amountKes: number, billRef: st
   if (r.status === 200 && String(r.json?.ResponseCode ?? r.json?.ResponseDescription).toLowerCase().match(/^(0|accept|success)/)) return { ok: true };
   return { ok: false, message: String(r.json?.errorMessage ?? r.json?.ResponseDescription ?? "Safaricom did not accept the test payment").slice(0, 200) };
 }
+
+
+/** Proves the saved consumer key and secret work (fetches a token). Used by "test connection" for payouts. */
+export async function darajaCheck(c: DarajaCreds): Promise<void> {
+  await accessToken(c);
+}
+
+export type B2cInput = {
+  originatorId: string; initiator: string; securityCredential: string; amountKes: number; phone: string;
+  resultUrl: string; timeoutUrl: string; remarks: string; occasion: string;
+};
+export type B2cOutcome =
+  | { kind: "accepted"; conversationId: string }
+  | { kind: "rejected"; message: string }
+  /** Nothing reached Safaricom's payment endpoint: safe to try again. */
+  | { kind: "not_sent"; message: string }
+  /** The request may or may not have been processed. Never retry blindly: money could be sent twice. */
+  | { kind: "unknown"; message: string };
+
+/** Asks Safaricom to send salary from the business's B2C shortcode to a phone. Accepted != paid; the result callback says if it was. */
+export async function b2cPayment(c: DarajaCreds, i: B2cInput): Promise<B2cOutcome> {
+  let token: string;
+  try {
+    token = await accessToken(c);
+  } catch (e) {
+    return { kind: "not_sent", message: e instanceof DarajaAuthError ? "Safaricom rejected the saved payout credentials" : "Could not reach Safaricom" };
+  }
+  const path = process.env.MPESA_B2C_PATH || "/mpesa/b2c/v3/paymentrequest";
+  let r;
+  try {
+    r = await providerFetch(`${providerBase("mpesa", c.environment)}${path}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({
+        OriginatorConversationID: i.originatorId, InitiatorName: i.initiator, SecurityCredential: i.securityCredential,
+        CommandID: "SalaryPayment", Amount: i.amountKes, PartyA: c.shortcode, PartyB: i.phone,
+        Remarks: i.remarks, QueueTimeOutURL: i.timeoutUrl, ResultURL: i.resultUrl, Occasion: i.occasion,
+      }),
+    });
+  } catch {
+    return { kind: "unknown", message: "Lost contact with Safaricom after sending the request" };
+  }
+  if (r.status === 200 && String(r.json?.ResponseCode) === "0") return { kind: "accepted", conversationId: String(r.json?.ConversationID ?? "") };
+  if (r.status >= 500) return { kind: "unknown", message: "Safaricom answered with an error after the request was sent" };
+  return { kind: "rejected", message: String(r.json?.errorMessage ?? r.json?.ResponseDescription ?? "Safaricom did not accept the payment").slice(0, 180) };
+}

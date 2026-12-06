@@ -9,6 +9,7 @@ import { voidBusinessSale } from "../sales/sale-adjustments.service.js";
 import { restoreBatches } from "../pharmacy/pharmacy.js";
 import { signDocument } from "../etims/signing.js";
 import { ask } from "./assistant.js";
+import { createRun, listEmployees, payrollStatus } from "../payroll/payroll.service.js";
 
 /** The wider set of things the owner's voice assistant can look up and (after a spoken yes) do. */
 type Json = Record<string, unknown>;
@@ -44,6 +45,9 @@ export const EXTRA_TOOLS: ToolDef[] = [
 
   { name: "business_summary", description: "A quick summary of how the business did: sales, profit, expenses, best sellers, low stock and money owed. Use for 'how is my day' or 'how did we do' requests.", parameters: obj({ period: { type: "string", enum: ["today", "yesterday", "this week", "this month"] } }) },
   { name: "propose_void_sale", description: "Prepare VOIDING a sale (cancel the receipt and refund what the customer paid, in cash) for confirmation. This cannot be undone, so the person must say 'confirm void'. Use sale_details first to check the receipt.", act: true, parameters: obj({ receiptNumber: str("e.g. RCP-000123"), reason: str("why it is being voided") }, ["receiptNumber", "reason"]) },
+  { name: "payroll_status", description: "Payroll overview: how many employees are on payroll, the monthly salary bill before deductions, and the latest payroll runs with how much is paid and how many people are still unpaid. Use for salary questions.", module: "payroll", parameters: obj({}) },
+  { name: "list_payroll_employees", description: "Employees on payroll with their monthly salary.", module: "payroll", parameters: obj({}) },
+  { name: "propose_payroll_draft", description: "Prepare a DRAFT payroll for a month for confirmation (month as YYYY-MM). It only creates a draft with statutory deductions calculated. It cannot approve or pay anyone: salaries are paid on the Payroll screen with the owner's PIN.", act: true, module: "payroll", parameters: obj({ month: str("YYYY-MM") }, ["month"]) },
   { name: "propose_expense", description: "Prepare recording an expense for confirmation. Nothing is saved until the user says yes.", act: true, parameters: obj({ category: str("e.g. Rent, Transport, Electricity"), amount: num("shillings"), description: str("optional note"), paymentMethod: { type: "string", enum: ["cash", "mpesa", "bank"] } }, ["category", "amount"]) },
   { name: "propose_new_customer", description: "Prepare adding a new customer for confirmation.", act: true, parameters: obj({ name: str("customer name"), phone: str("optional phone") }, ["name"]) },
   { name: "propose_price_change", description: "Prepare changing a product's selling price (and optionally its cost price) for confirmation.", act: true, parameters: obj({ productId: str("id from find_products"), sellingPrice: num("new selling price"), costPrice: num("new cost price, optional") }, ["productId", "sellingPrice"]) },
@@ -173,6 +177,14 @@ export async function extraTool(ctx: Ctx, name: string, a: Json, setPending: (p:
         try { const [row] = await prisma.$queryRaw<{ id: bigint }[]>`select id from sales where public_id = ${s.pid}::uuid and business_id = ${biz}`; if (row) await signDocument(biz, row.id, "NC"); } catch { /* KRA outage never blocks a void: it is retried */ }
         return L(ctx.lang, `Done. Sale ${s.receipt} is voided${s.paid > 0 ? ` and ${kes(s.paid)} refunded` : ""}.`, `Imekamilika. Mauzo ${s.receipt} yamefutwa${s.paid > 0 ? ` na ${kes(s.paid)} zimerudishwa` : ""}.`);
       } });
+      return { status: "waiting_for_user_to_confirm" };
+    }
+    case "payroll_status": return await payrollStatus(biz);
+    case "list_payroll_employees": return { employees: ((await listEmployees(biz)) as { name: string; monthlySalary: number; isActive: boolean }[]).filter((e) => e.isActive).map((e) => ({ name: e.name, monthlySalary: e.monthlySalary })) };
+    case "propose_payroll_draft": {
+      const m = clean(a.month, 7);
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(m)) throw new AppError(400, "Which month? For example 2027-01.");
+      setPending({ kind: "payroll", summary: L(ctx.lang, `Prepare a draft payroll for ${m}. Nobody is paid until you approve and pay it on the Payroll screen with your PIN.`, `Andaa rasimu ya mishahara ya ${m}. Hakuna anayelipwa hadi uidhinishe na ulipe kwenye skrini ya Mishahara kwa PIN yako.`), run: async () => { await createRun(biz, ctx.userId, m); return L(ctx.lang, `Done. The draft payroll for ${m} is ready on the Payroll screen.`, `Imekamilika. Rasimu ya mishahara ya ${m} iko tayari kwenye skrini ya Mishahara.`); } });
       return { status: "waiting_for_user_to_confirm" };
     }
     case "propose_expense": {

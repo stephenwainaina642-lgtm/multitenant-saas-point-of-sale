@@ -11,6 +11,7 @@ import SalesWorkspace from "./SalesWorkspace";
 import CustomersWorkspace from "./CustomersWorkspace";
 import LaybyWorkspace from "./LaybyWorkspace";
 import PharmacyWorkspace from "./PharmacyWorkspace";
+import PayrollWorkspace from "./PayrollWorkspace";
 import VoiceAssistantPanel from "./VoiceAssistantPanel";
 import SuppliersWorkspace from "./SuppliersWorkspace";
 import PurchasesWorkspace from "./PurchasesWorkspace";
@@ -69,7 +70,7 @@ const navigationPermissions: Record<string, string[]> = {
 };
 
 /** Menu items only the owner sees, whatever the permissions of other roles. */
-const ownerOnlyPages = new Set(["Branches"]);
+const ownerOnlyPages = new Set(["Branches", "Payroll"]);
 
 /** Pages that belong to an optional module (package feature); hidden when the business does not have it. */
 const navigationModules: Record<string, string> = {
@@ -81,6 +82,7 @@ const navigationModules: Record<string, string> = {
   Invoices: "documents",
   "Lay-by": "layby",
   Pharmacy: "pharmacy",
+  Payroll: "payroll",
 };
 
 const navigation = [
@@ -94,6 +96,7 @@ const navigation = [
   { name: "Pharmacy", icon: <Pill size={18} strokeWidth={1.9} /> },
   { name: "Customers", icon: <Users size={18} strokeWidth={1.9} /> },
   { name: "Employees", icon: <UserCog size={18} strokeWidth={1.9} /> },
+  { name: "Payroll", icon: <Banknote size={18} strokeWidth={1.9} /> },
   { name: "Suppliers", icon: <Truck size={18} strokeWidth={1.9} /> },
   { name: "Purchases", icon: <ClipboardList size={18} strokeWidth={1.9} /> },
   { name: "Sales", icon: <Receipt size={18} strokeWidth={1.9} /> },
@@ -382,6 +385,8 @@ function App() {
             <LaybyWorkspace />
           ) : activePage === "Pharmacy" ? (
             <PharmacyWorkspace />
+          ) : activePage === "Payroll" ? (
+            <PayrollWorkspace />
           ) : activePage === "Customers" ? (
             <CustomersWorkspace />
           ) : activePage === "Employees" ? (

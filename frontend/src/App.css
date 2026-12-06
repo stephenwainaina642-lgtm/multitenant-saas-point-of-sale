@@ -2203,3 +2203,28 @@ tbody tr:hover { background: #f7faf7; }
 .pos-search-field > label{display:block;margin-bottom:6px}
 .pos-adjustments .pos-total-row{margin-bottom:10px}
 .pos-adjustments label{display:block;margin-top:6px}
+
+/* Readability pass: the original compact sizes (8–11px) are too small to read comfortably, on a phone especially. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+th { font-size: 11px; letter-spacing: .4px; }
+td { font-size: 13px; line-height: 1.45; }
+.panel-heading p, .subtitle, .customer-secondary-text, .inventory-muted { font-size: 12.5px; line-height: 1.5; }
+.panel-heading h2 { font-size: 20px; }
+.nav-item, .sidebar nav a, .sidebar nav button { font-size: 14px; }
+.business-info strong, .profile-info strong { font-size: 13px; }
+.business-info small, .profile-info small, .help-card p, .system-status, .breadcrumbs { font-size: 12px; }
+.metric-top { font-size: 12px; }
+.notice { font-size: 13px; }
+.panel input, .panel select, .panel textarea { font-size: 14px; }
+.panel input:not([type="checkbox"]):not([type="radio"]), .panel select { min-height: 40px; padding: 8px 12px; border: 1px solid #dfe6e0; border-radius: 9px; background: #fff; }
+.panel input:focus, .panel select:focus { outline: 2px solid #cfe8d8; border-color: #7eb994; }
+.panel .button-primary, .panel .button-secondary { font-size: 13.5px; padding: 9px 16px; border-radius: 9px; min-height: 38px; }
+.panel .payroll-mini { min-height: 0; padding: 3px 10px; font-size: 12px; }
+.payroll-table td { vertical-align: top; white-space: normal; min-width: 120px; }
+.payroll-field { display: inline-grid; gap: 2px; margin: 6px 10px 0 0; font-size: 11.5px; color: #78847b; }
+.payroll-field input { width: 104px; min-height: 34px; }
+.payroll-status { font-weight: 700; font-size: 13px; }
+@media (max-width: 720px) {
+  td { font-size: 14px; }
+  .panel { padding: 16px !important; }
+}
