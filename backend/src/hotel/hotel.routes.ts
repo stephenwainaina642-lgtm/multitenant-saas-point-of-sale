@@ -4,6 +4,7 @@ import { requireBusinessAccess, type BusinessRequest } from "../auth/business.mi
 import { requirePermission } from "../auth/permissions.js";
 import * as hotel from "./hotel.service.js";
 import * as stays from "./stays.service.js";
+import * as resv from "./reservations.service.js";
 import { MODULE_INFO, moduleError } from "../lib/packages.js";
 import * as recipes from "../recipes/recipes.js";
 
@@ -48,6 +49,14 @@ const chargeToRoomGuard = (req: BusinessRequest, res: Response, next: NextFuncti
 router.post("/orders/:id/bill", requirePermission("sales.create"), chargeToRoomGuard, wrap((r) => hotel.billOrder(r.businessId!, BigInt(r.user!.userId), id(r), r.body ?? {})));
 
 // Room accounts: check-in, folio, check-out. The till only needs the list of in-house guests to charge a bill to.
+router.get("/calendar", requirePermission("hotel.stays"), wrap((r) => resv.calendar(r.businessId!, r.query)));
+router.get("/reservations", requirePermission("hotel.stays"), wrap((r) => resv.listReservations(r.businessId!, r.query)));
+router.post("/reservations", requirePermission("hotel.stays"), wrap((r) => resv.createReservation(r.businessId!, BigInt(r.user!.userId), r.body ?? {}), 201));
+router.get("/reservations/:id", requirePermission("hotel.stays"), wrap((r) => resv.getReservation(r.businessId!, id(r))));
+router.put("/reservations/:id", requirePermission("hotel.stays"), wrap((r) => resv.updateReservation(r.businessId!, id(r), r.body ?? {})));
+router.post("/reservations/:id/cancel", requirePermission("hotel.stays"), wrap((r) => resv.cancelReservation(r.businessId!, BigInt(r.user!.userId), id(r))));
+router.post("/reservations/:id/no-show", requirePermission("hotel.stays"), wrap((r) => resv.markNoShow(r.businessId!, BigInt(r.user!.userId), id(r))));
+router.post("/reservations/:id/check-in", requirePermission("hotel.stays"), wrap((r) => resv.checkInReservation(r.businessId!, BigInt(r.user!.userId), id(r), r.body ?? {})));
 router.get("/stays/charge-targets", requirePermission("hotel.charge_room"), wrap((r) => stays.listStays(r.businessId!, { status: "in_house" })));
 router.get("/stays", requirePermission("hotel.stays"), wrap((r) => stays.listStays(r.businessId!, r.query)));
 router.post("/stays", requirePermission("hotel.stays"), wrap((r) => stays.checkIn(r.businessId!, BigInt(r.user!.userId), r.body ?? {}), 201));

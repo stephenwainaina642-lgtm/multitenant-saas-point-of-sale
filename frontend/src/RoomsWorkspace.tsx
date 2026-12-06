@@ -5,6 +5,7 @@ import { notify } from "./toast";
 import { money } from "./money";
 import { mpesaCodeError, normalizeMpesaCode } from "./mpesa";
 import Letterhead from "./Letterhead";
+import ReservationsPanel from "./ReservationsPanel";
 import "./hotel.css";
 
 type Row = { id: string; roomName: string; status: string; guestName: string; guestPhone: string | null; creditLimit: string; checkedInAt: string; checkedOutAt: string | null; owed: string };
@@ -106,6 +107,7 @@ export default function RoomsWorkspace() {
 
   return (
     <div className="hotel">
+      <ReservationsPanel onChanged={() => void load()} />
       <section className="inventory-panel">
         <div className="hotel-row" style={{ justifyContent: "space-between" }}>
           <h2 style={{ margin: 0 }}><BedDouble size={18} style={{ verticalAlign: -3, marginRight: 6 }} />{showOut ? "Checked-out stays" : "Guests in house"}</h2>

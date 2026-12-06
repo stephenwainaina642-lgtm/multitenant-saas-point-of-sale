@@ -47,7 +47,7 @@ export function moduleForRequest(baseUrl: string, path: string): ModuleName | nu
   if (baseUrl === "/api/loyalty") return "loyalty";
   if (baseUrl === "/api/etims") return "etims";
   if (baseUrl === "/api/pharmacy") return "pharmacy";
-  if (baseUrl === "/api/hotel") return path === "/stays" || path.startsWith("/stays/") ? "rooms" : "tables";
+  if (baseUrl === "/api/hotel") return path === "/stays" || path.startsWith("/stays/") || path === "/calendar" || path === "/reservations" || path.startsWith("/reservations/") ? "rooms" : "tables";
   return null;
 }
 
