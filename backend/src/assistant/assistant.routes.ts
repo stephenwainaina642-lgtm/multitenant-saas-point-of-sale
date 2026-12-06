@@ -23,7 +23,7 @@ router.delete("/keys/:id", ...mine, (req: BusinessRequest, res, next) => { revok
 // Called by a phone assistant, not a browser: the voice key in the header is the only credential.
 router.post("/voice", (req, res, next) => {
   res.setHeader("Cache-Control", "no-store");
-  voiceAsk(req.header("x-voice-key"), req.body?.question).then((d) => res.json({ success: true, speech: d.speech, data: d.answer, ...("aiNote" in d && d.aiNote ? { note: d.aiNote } : {}) })).catch(fail(res, next));
+  voiceAsk(req.header("x-voice-key"), req.body?.question, req.body?.lang).then((d) => res.json({ success: true, speech: d.speech, data: d.answer, ...("aiNote" in d && d.aiNote ? { note: d.aiNote } : {}) })).catch(fail(res, next));
 });
 
 export default router;

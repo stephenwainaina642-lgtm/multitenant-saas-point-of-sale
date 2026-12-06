@@ -30,6 +30,9 @@
   #setup input { width: 100%; padding: 14px; font-size: 16px; border-radius: 10px; border: 1px solid #2f6b47; background: #0b2016; color: #fff; }
   #setup button { padding: 14px; font-size: 16px; border-radius: 10px; border: 0; background: #16a34a; color: #fff; font-weight: 600; }
   small { color: #7fb592; }
+  #langs { display: flex; gap: 8px; }
+  #langs button { background: transparent; border: 1px solid #2f6b47; color: #a7d7b6; border-radius: 999px; padding: 8px 16px; font-size: 14px; cursor: pointer; }
+  #langs button[aria-pressed="true"] { background: #16a34a; border-color: #16a34a; color: #fff; }
 </style>
 </head>
 <body data-state="idle">
@@ -45,6 +48,7 @@
     <input id="keybox" placeholder="nxv_..." aria-label="Voice key" autocapitalize="off" autocorrect="off" spellcheck="false">
     <button type="submit">Save key</button>
   </form>
+  <div id="langs" role="group" aria-label="Language"><button type="button" data-l="en">English</button><button type="button" data-l="sw">Kiswahili</button></div>
   <button class="link" id="forget" type="button" hidden>Use a different key</button>
 </main>
 <script>
@@ -57,6 +61,12 @@
   var END = /^(stop|goodbye|bye|thanks|thank you|that is all|that's all|enough|asante)\b/i;
   function stopAll() { talking = false; quiet = 0; busy = false; try { if (rec) { rec.onend = null; rec.abort(); } } catch (e) {} try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {} state("idle", "Tap and ask"); }
 
+  var LANG_NAME = "nexa_voice_lang";
+  function getLang() { try { return localStorage.getItem(LANG_NAME) === "sw" ? "sw" : "en"; } catch (e) { return "en"; } }
+  function speechLang() { return getLang() === "sw" ? "sw-KE" : "en-KE"; }
+  function paintLangs() { var l = getLang(); Array.prototype.forEach.call(document.querySelectorAll("#langs button"), function (b) { b.setAttribute("aria-pressed", b.dataset.l === l ? "true" : "false"); }); }
+  document.getElementById("langs").addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; try { localStorage.setItem(LANG_NAME, b.dataset.l); } catch (x) {} paintLangs(); });
+  paintLangs();
   function getKey() { try { return localStorage.getItem(KEY_NAME) || ""; } catch (e) { return ""; } }
   function setKey(k) { try { localStorage.setItem(KEY_NAME, k); } catch (e) {} }
   function state(s, text) { body.dataset.state = s; statusEl.textContent = text; }
@@ -73,7 +83,7 @@
     if (!ss) { state("idle", "Tap and ask"); answerEl.textContent = text; return; }
     ss.cancel();
     var u = new SpeechSynthesisUtterance(text);
-    u.lang = "en-KE";
+    u.lang = speechLang();
     var started = false;
     u.onstart = function () { started = true; state("speaking", "Speaking"); };
     u.onend = function () { busy = false; state("idle", "Tap and ask"); if (then) then(); if (talking) setTimeout(function () { if (talking && !busy) listen(true); }, 350); };
@@ -88,7 +98,7 @@
     state("thinking", "Thinking");
     answerEl.textContent = "";
     var slow = setTimeout(function () { statusEl.textContent = "One moment, waking up"; }, 7000);
-    fetch("/api/assistant/voice", { method: "POST", headers: { "Content-Type": "application/json", "X-Voice-Key": key, "X-Requested-With": "nexapos" }, credentials: "omit", body: JSON.stringify({ question: question }), cache: "no-store" })
+    fetch("/api/assistant/voice", { method: "POST", headers: { "Content-Type": "application/json", "X-Voice-Key": key, "X-Requested-With": "nexapos" }, credentials: "omit", body: JSON.stringify({ question: question, lang: getLang() }), cache: "no-store" })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, j: j }; }); })
       .then(function (r) {
         clearTimeout(slow);
@@ -106,7 +116,7 @@
     if (lastSpeech && statusEl.textContent.indexOf("Tap to hear") === 0) { var t = lastSpeech; answerEl.textContent = ""; return say(t); }
     if (!Rec) { state("idle", "This browser cannot listen. Use Chrome."); return; }
     busy = true;
-    rec = new Rec(); rec.lang = "en-KE"; rec.interimResults = false; rec.maxAlternatives = 1;
+    rec = new Rec(); rec.lang = speechLang(); rec.interimResults = false; rec.maxAlternatives = 1;
     var got = false;
     rec.onresult = function (e) { got = true; quiet = 0; var q = e.results[0][0].transcript; answerEl.textContent = q; if (END.test(q.trim())) { stopAll(); state("idle", "Tap and ask"); return; } ask(q); };
     rec.onerror = function (e) {

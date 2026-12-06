@@ -26,7 +26,7 @@ const fake = vi.fn(async (url: any, init?: any) => {
 describe("conversational assistant (pretend AI)", () => {
   let t: Tenant, unga = "", sugar = "", fromBranch = "", toBranch = "";
   let converse: typeof import("../../src/assistant/agent.js").converse;
-  const ctx = (over: Record<string, unknown> = {}, id = "k1") => ({ businessId: BigInt(t.businessId), userId: BigInt(t.userId), keyId: id, canAct: true, modules: new Set(["purchasing", "documents", "assistant"]), perms: new Set(["sales.create", "inventory.adjust", "stock.transfer", "reports.view", "expenses.manage", "customers.manage", "products.manage", "payments.create"]), branchId: null, canSeeAllBranches: true, ...over });
+  const ctx = (over: Record<string, unknown> = {}, id = "k1") => ({ businessId: BigInt(t.businessId), userId: BigInt(t.userId), keyId: id, lang: "en", canAct: true, modules: new Set(["purchasing", "documents", "assistant"]), perms: new Set(["sales.void", "sales.create", "inventory.adjust", "stock.transfer", "reports.view", "expenses.manage", "customers.manage", "products.manage", "payments.create"]), branchId: null, canSeeAllBranches: true, ...over });
   const stock = async (id: string) => Number((await query<any>(`select stock_quantity::float as q from products where public_id = $1::uuid`, [id]))[0].q);
   const salesCount = async () => Number((await query<any>(`select count(*)::int as n from sales where business_id = $1`, [t.businessId]))[0].n);
 
@@ -187,6 +187,52 @@ describe("conversational assistant (pretend AI)", () => {
     expect((await converse(ctx({}, "p2"), "Mama Njeri paid 150")).speech).toMatch(/Receive 150 shillings cash from Mama Njeri, who owes 200 shillings\. That leaves 50 shillings/);
     expect((await converse(ctx({}, "p2"), "yes")).speech).toMatch(/^Done\. 150 shillings received/);
     expect(Number((await query<any>(`select balance::float as b from customers where public_id = $1::uuid`, [c.id]))[0].b)).toBe(50);
+  });
+
+  it("voiding a sale needs the words 'confirm void', not just yes, and restores stock and refunds", async () => {
+    const sale = (await post("/sales", t, { items: [{ productId: unga, quantity: 1, unitPrice: 200 }], amountPaid: 200, paymentMethod: "cash" })).body.data;
+    const before = await stock(unga);
+    const status = async () => (await query<any>(`select status from sales where receipt_number = $1 and business_id = $2`, [sale.receiptNumber, t.businessId]))[0].status;
+    script = [[{ functionCall: { name: "propose_void_sale", args: { receiptNumber: sale.receiptNumber, reason: "customer returned it" } } }]];
+    const r = await converse(ctx({}, "v1"), "void that sale");
+    expect(r.speech).toMatch(/Void sale .* for 200 shillings, and refund 200 shillings in cash\. Reason: customer returned it\. This cannot be undone\. Say confirm void/);
+    expect((await converse(ctx({}, "v1"), "yes")).speech).toMatch(/say confirm void/i);
+    expect(await status()).toBe("completed");
+    expect((await converse(ctx({}, "v1"), "confirm void")).speech).toMatch(/^Done\. Sale .* is voided and 200 shillings refunded/);
+    expect(await status()).toBe("voided");
+    expect(await stock(unga)).toBe(before + 1);
+    // Cancel path, and a role without sales.void cannot prepare it.
+    const sale2 = (await post("/sales", t, { items: [{ productId: unga, quantity: 1, unitPrice: 200 }], amountPaid: 200, paymentMethod: "cash" })).body.data;
+    script = [[{ functionCall: { name: "propose_void_sale", args: { receiptNumber: sale2.receiptNumber, reason: "test" } } }]];
+    await converse(ctx({}, "v2"), "void it");
+    expect((await converse(ctx({}, "v2"), "no")).speech).toMatch(/cancelled/);
+    script = [[{ functionCall: { name: "propose_void_sale", args: { receiptNumber: sale2.receiptNumber, reason: "test" } } }], [{ text: "Not allowed." }]];
+    expect((await converse(ctx({ perms: new Set(["reports.view"]) }, "v3"), "void it")).speech).toBe("Not allowed.");
+    expect((await query<any>(`select status from sales where receipt_number = $1 and business_id = $2`, [sale2.receiptNumber, t.businessId]))[0].status).toBe("completed");
+  });
+
+  it("speaks Kiswahili read-backs and accepts ndio and hapana", async () => {
+    const sw = (id: string) => ctx({ lang: "sw" }, id);
+    script = [[{ functionCall: { name: "propose_sale", args: { items: [{ productId: sugar, quantity: 1 }], paymentMethod: "cash" } } }]];
+    const r = await converse(sw("s1"), "uza sukari moja");
+    expect(r.speech).toMatch(/^Uza 1 Sugar, jumla 120 shilingi, malipo ya pesa taslimu\. Sema ndio kuthibitisha, au hapana kughairi\.$/);
+    const n = await salesCount();
+    expect((await converse(sw("s1"), "ndio")).speech).toMatch(/^Imekamilika\. Mauzo .* yamerekodiwa kwa 120 shilingi/);
+    expect(await salesCount()).toBe(n + 1);
+    script = [[{ functionCall: { name: "propose_sale", args: { items: [{ productId: sugar, quantity: 1 }], paymentMethod: "cash" } } }]];
+    await converse(sw("s2"), "uza sukari moja");
+    expect((await converse(sw("s2"), "hapana")).speech).toMatch(/imeghairiwa/);
+    expect(await salesCount()).toBe(n + 1);
+    // The language reaches the model.
+    bodies = []; script = [[{ text: "Habari." }]];
+    await converse(sw("s3"), "habari");
+    expect(JSON.stringify(bodies[0].systemInstruction)).toContain("Kiswahili");
+  });
+
+  it("gives a day summary from the shop's own numbers", async () => {
+    const r = await useTool("business_summary", { period: "today" });
+    expect(r.summary).toHaveLength(6);
+    expect(r.summary[0].answer).toMatch(/sold|No sales/);
   });
 
   it("falls back to the next model when Google says a model is not available", async () => {

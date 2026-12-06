@@ -65,7 +65,7 @@ export function speechOf(a: Answer): string {
   return [money(a.answer), ...rows].join(". ").replace(/\.\./g, ".");
 }
 
-export async function voiceAsk(keyRaw: unknown, question: unknown) {
+export async function voiceAsk(keyRaw: unknown, question: unknown, langRaw?: unknown) {
   const key = typeof keyRaw === "string" ? keyRaw.trim() : "";
   if (!/^nxv_[A-Za-z0-9_-]{20,80}$/.test(key)) throw new AppError(401, "Voice key is missing or not valid");
   const [k] = await prisma.$queryRaw<{ id: bigint; business_id: bigint; user_id: bigint; can_act: boolean }[]>`select id, business_id, user_id, can_act from assistant_keys where key_hash = ${hash(key)} and revoked_at is null`;
@@ -86,7 +86,7 @@ export async function voiceAsk(keyRaw: unknown, question: unknown) {
     if (typeof question !== "string" || !question.trim()) throw new AppError(400, "Say something first");
     try {
       const branchId = m.branchId ?? null;
-      const r = await converse({ businessId: k.business_id, userId: k.user_id, keyId: String(k.id), canAct: k.can_act, modules, perms, branchId, canSeeAllBranches: perms.has("branches.all") }, question);
+      const r = await converse({ businessId: k.business_id, userId: k.user_id, keyId: String(k.id), lang: langRaw === "sw" ? "sw" : "en", canAct: k.can_act, modules, perms, branchId, canSeeAllBranches: perms.has("branches.all") }, question);
       return { speech: r.speech, answer: { intent: r.pending ? "confirm" : "chat", title: "Ask nexaPOS", answer: r.speech } as Answer };
     } catch (e) {
       if (e instanceof AppError && e.status < 500 && e.status !== 503) throw e;

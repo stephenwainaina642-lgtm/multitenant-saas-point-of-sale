@@ -5,10 +5,14 @@ import { createBusinessExpense } from "../expenses/expense.service.js";
 import { createBusinessCustomer } from "../customers/customer.service.js";
 import { createBusinessProduct, updateBusinessProduct } from "../products/product.service.js";
 import { createBusinessPayment } from "../payments/payment.service.js";
+import { voidBusinessSale } from "../sales/sale-adjustments.service.js";
+import { restoreBatches } from "../pharmacy/pharmacy.js";
+import { signDocument } from "../etims/signing.js";
+import { ask } from "./assistant.js";
 
 /** The wider set of things the owner's voice assistant can look up and (after a spoken yes) do. */
 type Json = Record<string, unknown>;
-export type Proposal = { kind: string; summary: string; run: () => Promise<string> };
+export type Proposal = { kind: string; summary: string; run: () => Promise<string>; strict?: boolean };
 export type ToolDef = { name: string; description: string; parameters: Json; act?: boolean; module?: string };
 
 const obj = (properties: Json, required: string[] = []): Json => ({ type: "object", properties, required });
@@ -16,7 +20,8 @@ const str = (d: string) => ({ type: "string", description: d });
 const num = (d: string) => ({ type: "number", description: d });
 const date = str("A date as YYYY-MM-DD in the shop's time zone");
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const kes = (n: number) => `${Number(n).toLocaleString("en-KE", { maximumFractionDigits: 2 })} shillings`;
+const kesL = (n: number, lang: "en" | "sw") => `${Number(n).toLocaleString("en-KE", { maximumFractionDigits: 2 })} ${lang === "sw" ? "shilingi" : "shillings"}`;
+const L = (lang: "en" | "sw", en: string, sw: string) => (lang === "sw" ? sw : en);
 const clean = (v: unknown, max = 120) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const day = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : null);
 const lim = (v: unknown, d = 10) => Math.min(Math.max(Number.isFinite(Number(v)) ? Math.floor(Number(v)) : d, 1), 25);
@@ -37,6 +42,8 @@ export const EXTRA_TOOLS: ToolDef[] = [
   { name: "recent_purchases", description: "Latest stock purchases from suppliers with totals and what is still unpaid.", module: "purchasing", parameters: obj({ limit: num("default 10") }) },
   { name: "unpaid_invoices", description: "Customer invoices that are not fully paid, oldest first.", module: "documents", parameters: obj({}) },
 
+  { name: "business_summary", description: "A quick summary of how the business did: sales, profit, expenses, best sellers, low stock and money owed. Use for 'how is my day' or 'how did we do' requests.", parameters: obj({ period: { type: "string", enum: ["today", "yesterday", "this week", "this month"] } }) },
+  { name: "propose_void_sale", description: "Prepare VOIDING a sale (cancel the receipt and refund what the customer paid, in cash) for confirmation. This cannot be undone, so the person must say 'confirm void'. Use sale_details first to check the receipt.", act: true, parameters: obj({ receiptNumber: str("e.g. RCP-000123"), reason: str("why it is being voided") }, ["receiptNumber", "reason"]) },
   { name: "propose_expense", description: "Prepare recording an expense for confirmation. Nothing is saved until the user says yes.", act: true, parameters: obj({ category: str("e.g. Rent, Transport, Electricity"), amount: num("shillings"), description: str("optional note"), paymentMethod: { type: "string", enum: ["cash", "mpesa", "bank"] } }, ["category", "amount"]) },
   { name: "propose_new_customer", description: "Prepare adding a new customer for confirmation.", act: true, parameters: obj({ name: str("customer name"), phone: str("optional phone") }, ["name"]) },
   { name: "propose_price_change", description: "Prepare changing a product's selling price (and optionally its cost price) for confirmation.", act: true, parameters: obj({ productId: str("id from find_products"), sellingPrice: num("new selling price"), costPrice: num("new cost price, optional") }, ["productId", "sellingPrice"]) },
@@ -75,6 +82,7 @@ async function tzOf(ctx: Ctx) { return (await prisma.$queryRaw<{ timezone: strin
 /** Runs an extra tool. Returns undefined when the name is not one of these. Proposals are handed to setPending. */
 export async function extraTool(ctx: Ctx, name: string, a: Json, setPending: (p: Proposal) => void): Promise<unknown> {
   const biz = ctx.businessId;
+  const kes = (n: number) => kesL(n, ctx.lang);
   switch (name) {
     case "recent_sales": {
       const tz = await tzOf(ctx); const { from, to } = range(a, tz);
@@ -142,6 +150,31 @@ export async function extraTool(ctx: Ctx, name: string, a: Json, setPending: (p:
       return { invoices: rows };
     }
 
+    case "business_summary": {
+      const p = ["today", "yesterday", "this week", "this month"].includes(String(a.period)) ? String(a.period) : "today";
+      const qs = [`how much did I sell ${p}`, `profit ${p}`, `expenses ${p}`, `top 3 products ${p}`, "what is running low", "who owes me money"];
+      const out: { question: string; answer: string; rows: unknown[] }[] = [];
+      for (const q of qs) { const r = await ask(biz, q); out.push({ question: q, answer: r.answer, rows: (r.rows ?? []).slice(0, 3) }); }
+      return { period: p, summary: out };
+    }
+    case "propose_void_sale": {
+      need(ctx, "sales.void", "void sales");
+      const rc = clean(a.receiptNumber, 100), reason = clean(a.reason, 300);
+      if (!rc) throw new AppError(400, "Which receipt number?");
+      if (!reason) throw new AppError(400, "Why is the sale being voided?");
+      const [s] = await prisma.$queryRaw<{ pid: string; receipt: string; total: number; paid: number; status: string; customer: string | null }[]>`
+        select s.public_id::text as pid, s.receipt_number as receipt, s.total::float as total, s.amount_paid::float as paid, s.status, c.name as customer from sales s left join customers c on c.id = s.customer_id
+        where s.business_id = ${biz} and upper(s.receipt_number) = upper(${rc}) limit 1`;
+      if (!s) throw new AppError(400, "No sale with that receipt number.");
+      if (s.status !== "completed") throw new AppError(400, "That sale is already voided.");
+      setPending({ kind: "void", strict: true, summary: L(ctx.lang, `Void sale ${s.receipt} for ${kes(s.total)}${s.customer ? ` to ${s.customer}` : ""}, and refund ${kes(s.paid)} in cash. Reason: ${reason}.`, `Futa mauzo ${s.receipt} ya ${kes(s.total)}${s.customer ? ` ya ${s.customer}` : ""}, na rudisha ${kes(s.paid)} taslimu. Sababu: ${reason}.`), run: async () => {
+        await voidBusinessSale(biz.toString(), s.pid, { reason: `${reason} (by voice)`, refundMethod: "cash" }, { userId: ctx.userId.toString(), onlyOwnSales: false });
+        await restoreBatches(biz, s.pid);
+        try { const [row] = await prisma.$queryRaw<{ id: bigint }[]>`select id from sales where public_id = ${s.pid}::uuid and business_id = ${biz}`; if (row) await signDocument(biz, row.id, "NC"); } catch { /* KRA outage never blocks a void: it is retried */ }
+        return L(ctx.lang, `Done. Sale ${s.receipt} is voided${s.paid > 0 ? ` and ${kes(s.paid)} refunded` : ""}.`, `Imekamilika. Mauzo ${s.receipt} yamefutwa${s.paid > 0 ? ` na ${kes(s.paid)} zimerudishwa` : ""}.`);
+      } });
+      return { status: "waiting_for_user_to_confirm" };
+    }
     case "propose_expense": {
       need(ctx, "expenses.manage", "record expenses");
       const category = clean(a.category, 100), amount = money(a.amount);
@@ -149,21 +182,21 @@ export async function extraTool(ctx: Ctx, name: string, a: Json, setPending: (p:
       if (Number.isNaN(amount)) throw new AppError(400, "How much was the expense?");
       const method = ["cash", "mpesa", "bank"].includes(String(a.paymentMethod)) ? String(a.paymentMethod) : "cash";
       const note = clean(a.description, 300);
-      setPending({ kind: "expense", summary: `Record an expense: ${category}, ${kes(amount)}, paid by ${method}${note ? `, ${note}` : ""}.`, run: async () => { await createBusinessExpense(biz.toString(), { category, amount, paymentMethod: method, ...(note && { description: note }), notes: "Recorded by voice" }, ctx.userId.toString(), await mainBranch(ctx)); return "Done. The expense is recorded."; } });
+      setPending({ kind: "expense", summary: L(ctx.lang, `Record an expense: ${category}, ${kes(amount)}, paid by ${method}${note ? `, ${note}` : ""}.`, `Rekodi matumizi: ${category}, ${kes(amount)}, kwa ${method}${note ? `, ${note}` : ""}.`), run: async () => { await createBusinessExpense(biz.toString(), { category, amount, paymentMethod: method, ...(note && { description: note }), notes: "Recorded by voice" }, ctx.userId.toString(), await mainBranch(ctx)); return L(ctx.lang, "Done. The expense is recorded.", "Imekamilika. Matumizi yamerekodiwa."); } });
       return { status: "waiting_for_user_to_confirm" };
     }
     case "propose_new_customer": {
       need(ctx, "customers.manage", "add customers");
       const nm = clean(a.name, 120), phone = clean(a.phone, 30);
       if (!nm) throw new AppError(400, "What is the customer's name?");
-      setPending({ kind: "customer", summary: `Add a new customer: ${nm}${phone ? `, phone ${phone}` : ""}.`, run: async () => { await createBusinessCustomer(biz.toString(), { name: nm, ...(phone && { phone }) } as never); return "Done. The customer is added."; } });
+      setPending({ kind: "customer", summary: L(ctx.lang, `Add a new customer: ${nm}${phone ? `, phone ${phone}` : ""}.`, `Ongeza mteja mpya: ${nm}${phone ? `, simu ${phone}` : ""}.`), run: async () => { await createBusinessCustomer(biz.toString(), { name: nm, ...(phone && { phone }) } as never); return L(ctx.lang, "Done. The customer is added.", "Imekamilika. Mteja ameongezwa."); } });
       return { status: "waiting_for_user_to_confirm" };
     }
     case "propose_price_change": {
       need(ctx, "products.manage", "change prices");
       const p = await productOf(ctx, a.productId), sell = money(a.sellingPrice), cost = a.costPrice === undefined ? undefined : money(a.costPrice);
       if (Number.isNaN(sell) || (cost !== undefined && Number.isNaN(cost))) throw new AppError(400, "Give the new price as a number above zero.");
-      setPending({ kind: "price", summary: `Change ${p.name} from ${kes(p.price)} to ${kes(sell)}${cost !== undefined ? `, cost ${kes(cost)}` : ""}.`, run: async () => { await updateBusinessProduct(biz.toString(), p.id, { sellingPrice: sell, ...(cost !== undefined && { costPrice: cost }) }); return `Done. ${p.name} now sells for ${kes(sell)}.`; } });
+      setPending({ kind: "price", summary: L(ctx.lang, `Change ${p.name} from ${kes(p.price)} to ${kes(sell)}${cost !== undefined ? `, cost ${kes(cost)}` : ""}.`, `Badilisha bei ya ${p.name} kutoka ${kes(p.price)} hadi ${kes(sell)}${cost !== undefined ? `, gharama ${kes(cost)}` : ""}.`), run: async () => { await updateBusinessProduct(biz.toString(), p.id, { sellingPrice: sell, ...(cost !== undefined && { costPrice: cost }) }); return L(ctx.lang, `Done. ${p.name} now sells for ${kes(sell)}.`, `Imekamilika. ${p.name} sasa inauzwa kwa ${kes(sell)}.`); } });
       return { status: "waiting_for_user_to_confirm" };
     }
     case "propose_new_product": {
@@ -172,7 +205,7 @@ export async function extraTool(ctx: Ctx, name: string, a: Json, setPending: (p:
       if (!nm) throw new AppError(400, "What is the product called?");
       if (Number.isNaN(sell) || Number.isNaN(cost)) throw new AppError(400, "Give the selling price and the cost price.");
       if (!Number.isFinite(stock) || stock < 0 || stock > 1_000_000) throw new AppError(400, "Opening stock must be zero or more.");
-      setPending({ kind: "product", summary: `Add a new product: ${nm}, selling ${kes(sell)}, cost ${kes(cost)}${stock ? `, with ${stock} in stock` : ""}.`, run: async () => { await createBusinessProduct(biz.toString(), await mainBranch(ctx), { name: nm, sellingPrice: sell, costPrice: cost, ...(stock > 0 && { stockQuantity: stock }) }); return `Done. ${nm} is added.`; } });
+      setPending({ kind: "product", summary: L(ctx.lang, `Add a new product: ${nm}, selling ${kes(sell)}, cost ${kes(cost)}${stock ? `, with ${stock} in stock` : ""}.`, `Ongeza bidhaa mpya: ${nm}, bei ${kes(sell)}, gharama ${kes(cost)}${stock ? `, ina ${stock} kwenye bidhaa` : ""}.`), run: async () => { await createBusinessProduct(biz.toString(), await mainBranch(ctx), { name: nm, sellingPrice: sell, costPrice: cost, ...(stock > 0 && { stockQuantity: stock }) }); return L(ctx.lang, `Done. ${nm} is added.`, `Imekamilika. ${nm} imeongezwa.`); } });
       return { status: "waiting_for_user_to_confirm" };
     }
     case "propose_customer_payment": {
@@ -182,7 +215,7 @@ export async function extraTool(ctx: Ctx, name: string, a: Json, setPending: (p:
       if (c.balance <= 0) throw new AppError(400, `${c.name} does not owe anything.`);
       if (amount > c.balance + 0.005) throw new AppError(400, `${c.name} owes only ${kes(c.balance)}.`);
       const stamp = Date.now();
-      setPending({ kind: "payment", summary: `Receive ${kes(amount)} cash from ${c.name}, who owes ${kes(c.balance)}. That leaves ${kes(Math.round((c.balance - amount) * 100) / 100)}.`, run: async () => {
+      setPending({ kind: "payment", summary: L(ctx.lang, `Receive ${kes(amount)} cash from ${c.name}, who owes ${kes(c.balance)}. That leaves ${kes(Math.round((c.balance - amount) * 100) / 100)}.`, `Pokea ${kes(amount)} taslimu kutoka kwa ${c.name}, anayedaiwa ${kes(c.balance)}. Atabaki na deni la ${kes(Math.round((c.balance - amount) * 100) / 100)}.`), run: async () => {
         const sales = await prisma.$queryRaw<{ pid: string; due: number; receipt: string }[]>`select public_id::text as pid, balance_due::float as due, receipt_number as receipt from sales where business_id = ${biz} and customer_id = ${c.id} and status = 'completed' and balance_due > 0 order by sale_date, id`;
         let left = amount, n = 0;
         for (const s of sales) {
@@ -192,7 +225,7 @@ export async function extraTool(ctx: Ctx, name: string, a: Json, setPending: (p:
           left = Math.round((left - part) * 100) / 100; n++;
         }
         if (n === 0) throw new AppError(409, "There were no unpaid sales to apply it to.");
-        return `Done. ${kes(amount - left)} received from ${c.name}, applied to ${n} sale${n > 1 ? "s" : ""}.`;
+        return L(ctx.lang, `Done. ${kes(amount - left)} received from ${c.name}, applied to ${n} sale${n > 1 ? "s" : ""}.`, `Imekamilika. ${kes(amount - left)} zimepokelewa kutoka kwa ${c.name}, zimetumika kwa mauzo ${n}.`);
       } });
       return { status: "waiting_for_user_to_confirm" };
     }
