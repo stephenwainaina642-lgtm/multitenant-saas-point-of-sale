@@ -1,6 +1,7 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { installPaperPrinting } from "./paperSize";
+import { installDesktopSiteHint } from "./desktopSiteHint";
 import "./index.css";
 import App from "./App.tsx";
 import AuthGate from "./AuthGate";
@@ -11,6 +12,8 @@ import AppToaster from "./AppToaster";
 import "./receipt-premium.css";
 import "./premium.css";
 import "./mobile.css"; // last, so the phone layout wins over the desktop styles
+
+installDesktopSiteHint();
 
 const DEMO = import.meta.env.VITE_DEMO_MODE === "true";
 
