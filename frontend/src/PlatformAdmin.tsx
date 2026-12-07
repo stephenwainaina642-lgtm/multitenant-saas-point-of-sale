@@ -1,5 +1,6 @@
 import PasswordInput from "./PasswordInput";
 import "./platform-admin.css";
+import { Bars, CHART, Donut } from "./PlatformCharts";
 import { useCallback, useEffect, useState } from "react";
 import { apiRequest, SESSION_MARKER } from "./api/client";
 import { money } from "./money";
@@ -139,7 +140,7 @@ export default function PlatformAdmin() {
     } catch (e) { setError(msg(e)); } finally { setBusy(false); }
   }
 
-  const wrap: React.CSSProperties = { maxWidth: 1200, margin: "0 auto", padding: "24px 16px", fontFamily: "Inter, system-ui, sans-serif", color: "#1d2b22" };
+  const wrap: React.CSSProperties = { maxWidth: 1200, margin: "0 auto", padding: "24px 16px", fontFamily: "\"Manrope Variable\", Manrope, system-ui, sans-serif", color: "#1d2b22" };
 
   if (!token) {
     return (
@@ -180,6 +181,18 @@ export default function PlatformAdmin() {
         {tab === "businesses" && <select aria-label="Filter by package" style={{ ...input, width: "auto", marginLeft: "auto" }} value={pkgFilter} onChange={(e) => setPkgFilter(e.target.value as "all" | "retail" | "hotel")}><option value="all">All packages</option><option value="retail">Retail only</option><option value="hotel">Hotel only</option></select>}
         {tab === "businesses" && <input style={{ ...input, maxWidth: 280 }} placeholder="Search name or owner" value={search} onChange={(e) => setSearch(e.target.value)} />}
       </nav>
+
+      {tab === "businesses" && all.length > 0 && (() => {
+        const st = { active: all.filter((b) => b.approvalStatus === "approved" && b.isActive).length, pending: all.filter((b) => b.approvalStatus === "pending").length, suspended: all.filter((b) => b.approvalStatus === "approved" && !b.isActive).length };
+        const top = [...all].sort((a, b) => Number(b.sales30dTotal) - Number(a.sales30dTotal)).filter((b) => Number(b.sales30dTotal) > 0).slice(0, 5);
+        return (
+          <section className="pa-charts">
+            <div className="pc-card"><h3>Business status</h3><Donut centre={all.length} caption="businesses" slices={[{ label: "Active", value: st.active, color: CHART.green }, { label: "Waiting for approval", value: st.pending, color: CHART.gold }, { label: "Suspended", value: st.suspended, color: CHART.rose }]} /></div>
+            <div className="pc-card"><h3>Packages</h3><Donut centre={perPackage.retail + perPackage.hotel} caption="in use" slices={[{ label: "Retail", value: perPackage.retail, color: CHART.green }, { label: "Hotel & restaurant", value: perPackage.hotel, color: CHART.mint }]} /></div>
+            <div className="pc-card"><h3>Top businesses, last 30 days</h3><Bars rows={top.map((b) => ({ label: b.name, value: Number(b.sales30dTotal) }))} empty="No sales in the last 30 days." /></div>
+          </section>
+        );
+      })()}
 
       {tab === "businesses" ? (
         <div style={{ ...card, padding: 0, overflowX: "auto" }}>

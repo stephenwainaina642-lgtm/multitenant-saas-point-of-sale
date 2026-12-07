@@ -164,3 +164,10 @@ body:has(.nl) { background: #0a0f1f; }
 .nl-paper main { padding: 12px !important; max-width: 100% !important; }
 .nl-console table { display: block; max-width: 100%; overflow-x: auto; }
 .nl-console img, .nl-console pre { max-width: 100%; }
+
+/* fonts: Plus Jakarta Sans for headings and big numbers, Manrope for text (self-hosted) */
+.nl { font-family: "Manrope Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; letter-spacing: -.005em; }
+.nl h1, .nl h2, .nl h3, .nl-hero strong, .nl-stat strong { font-family: "Plus Jakarta Sans Variable", "Manrope Variable", system-ui, sans-serif; letter-spacing: -.02em; }
+.nl .pc-legend { color: var(--text); }
+.nl .pc-donut, .nl .pc-cols { color: var(--text); }
+.nl .pc-track { background: var(--surface2); }

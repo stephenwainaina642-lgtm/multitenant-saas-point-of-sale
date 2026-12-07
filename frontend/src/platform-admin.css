@@ -22,3 +22,34 @@
   .pa td { border: 0 !important; padding: 4px 10px !important; min-width: 0 !important; font-size: 13px; }
   .pa td button { margin: 2px 4px 2px 0; }
 }
+
+/* ---- fonts: Plus Jakarta Sans for headings and numbers, Manrope for text (both self-hosted) ---- */
+.pa { font-family: "Manrope Variable", "Manrope", system-ui, sans-serif !important; letter-spacing: -.005em; }
+.pa h1, .pa h2, .pa h3 { font-family: "Plus Jakarta Sans Variable", "Manrope Variable", system-ui, sans-serif; letter-spacing: -.02em; }
+.pa button, .pa input, .pa select, .pa textarea { font-family: inherit; }
+.pa-stat-n, .pa td b, .pa strong { font-variant-numeric: tabular-nums; }
+
+/* ---- charts (shared by the web console and NexaLink) ---- */
+.pa-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin: 0 0 14px; }
+.pc-card { background: #fff; border: 1px solid #dfe7e1; border-radius: 16px; padding: 16px; box-shadow: 0 6px 20px rgba(23,107,77,.06); min-width: 0; }
+.pc-card h3 { margin: 0 0 12px; font-size: 14px; font-weight: 700; color: #14382a; }
+.pc-donut { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.pc-donut svg { flex: none; }
+.pc-donut-n { font: 800 24px "Plus Jakarta Sans Variable", system-ui, sans-serif; fill: currentColor; }
+.pc-donut-c { font: 600 9px "Manrope Variable", system-ui, sans-serif; fill: currentColor; opacity: .6; }
+.pc-legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; flex: 1; min-width: 120px; font-size: 13px; }
+.pc-legend li { display: flex; align-items: center; gap: 8px; }
+.pc-legend i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.pc-legend b { margin-left: auto; font-variant-numeric: tabular-nums; }
+.pc-bars { display: grid; gap: 11px; }
+.pc-bar { display: grid; gap: 5px; font-size: 13px; }
+.pc-bar-top { display: flex; justify-content: space-between; gap: 10px; }
+.pc-bar-top > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.pc-bar-top b { flex: none; font-variant-numeric: tabular-nums; opacity: .75; font-weight: 700; }
+.pc-track { height: 9px; border-radius: 99px; background: #e4ece7; overflow: hidden; display: block; }
+.pc-track i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #176b4d, #58b38a); }
+.pc-cols { width: 100%; height: auto; display: block; }
+.pc-val { font: 700 9px "Manrope Variable", system-ui, sans-serif; fill: currentColor; opacity: .8; }
+.pc-lab { font: 600 9px "Manrope Variable", system-ui, sans-serif; fill: currentColor; opacity: .55; }
+.pc-empty { margin: 0; font-size: 13px; opacity: .65; }
+@media (max-width: 640px) { .pa-charts { grid-template-columns: 1fr !important; } }

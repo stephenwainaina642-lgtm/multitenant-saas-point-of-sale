@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Bars, CHART, Columns, Donut } from "./PlatformCharts";
 import { Activity, Building2, ChevronRight, Home, LayoutGrid, LogOut, Mic, RefreshCw, Send, Sparkles, Volume2, VolumeX, X } from "lucide-react";
 import PlatformAdmin from "./PlatformAdmin";
 import { API_BASE_URL, apiRequest, SESSION_MARKER } from "./api/client";
@@ -60,6 +61,7 @@ export default function AdminApp() {
   const [reason, setReason] = useState("");
   const [mods, setMods] = useState<string[]>([]);
   const [note, setNote] = useState("");
+  const [months, setMonths] = useState<{ label: string; value: number }[]>([]);
   const [online, setOnline] = useState<boolean | null>(null);
   // assistant
   const [chat, setChat] = useState<Chat[]>([]);
@@ -80,6 +82,8 @@ export default function AdminApp() {
         apiRequest<Audit[]>("/platform/audit", { token: SESSION_MARKER }),
         apiRequest<{ name: string }>("/platform/me", { token: SESSION_MARKER }),
       ]);
+      apiRequest<{ monthly: { m: string; total: number }[] }>("/platform/revenue", { token: SESSION_MARKER })
+        .then((r) => setMonths((r.data?.monthly ?? []).slice(-6).map((x) => ({ label: new Date(`${x.m}-01T12:00:00Z`).toLocaleDateString("en-KE", { month: "short" }), value: Number(x.total) })))).catch(() => setMonths([]));
       setData(o.data ?? null); setAudit(a.data ?? []); setAdmin(me.data?.name ?? ""); setError("");
     } catch (e) {
       const m = msg(e);
@@ -218,6 +222,11 @@ export default function AdminApp() {
             <button className="nl-card nl-stat" onClick={() => { setFilter("suspended"); setTab("businesses"); }}><small>Suspended</small><strong className={suspended.length ? "bad" : ""}>{suspended.length}</strong></button>
           </div>
           <button className="nl-ask" onClick={() => setTab("ai")}><Sparkles size={18} /><span>Ask the assistant about anything on the platform</span><ChevronRight size={16} /></button>
+
+          <section className="nl-card"><h2>Business status</h2>
+            <Donut centre={all.length} caption="businesses" slices={[{ label: "Active", value: counts.active, color: CHART.mint }, { label: "Waiting for approval", value: counts.pending, color: CHART.gold }, { label: "Suspended", value: counts.suspended, color: CHART.rose }]} />
+          </section>
+          {months.length > 0 && <section className="nl-card"><h2>Money collected, by month</h2><Columns data={months} /></section>}
 
           <section className="nl-card"><h2>Needs your attention</h2>
             {attention === 0 ? <p className="nl-empty">All clear. Nothing needs you right now.</p> : (<>
