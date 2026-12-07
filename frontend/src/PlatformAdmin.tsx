@@ -1,5 +1,6 @@
 import PasswordInput from "./PasswordInput";
 import "./platform-admin.css";
+import { Building2, CreditCard, FileText, KeyRound, Layers, Mail, ScrollText, Trash2, TrendingUp, Wrench, Zap, type LucideIcon } from "lucide-react";
 import { Bars, CHART, Donut } from "./PlatformCharts";
 import { useCallback, useEffect, useState } from "react";
 import { apiRequest, SESSION_MARKER } from "./api/client";
@@ -47,13 +48,33 @@ const primary: React.CSSProperties = { padding: "10px 14px", border: 0, borderRa
 const small: React.CSSProperties = { padding: "5px 9px", border: "1px solid #cfd9d2", borderRadius: 6, background: "#fff", cursor: "pointer", fontSize: 12 };
 
 const needsName = (k?: string) => k === "erase";
+type TabId = "businesses" | "plans" | "payments" | "revenue" | "operations" | "licences" | "automation" | "deleted" | "invites" | "quotes" | "audit";
+const NAV: { group: string; items: [TabId, string, LucideIcon][] }[] = [
+  { group: "Customers", items: [["businesses", "Businesses", Building2], ["invites", "Invitations", Mail], ["quotes", "Quotations", FileText]] },
+  { group: "Money", items: [["plans", "Plans", Layers], ["payments", "Payments", CreditCard], ["revenue", "Revenue", TrendingUp]] },
+  { group: "Operations", items: [["operations", "Support and jobs", Wrench], ["licences", "Licences", KeyRound], ["automation", "Automation", Zap]] },
+  { group: "Records", items: [["deleted", "Deleted", Trash2], ["audit", "Admin activity", ScrollText]] },
+];
+const TAB_META: Record<TabId, { title: string; about: string }> = {
+  businesses: { title: "Businesses", about: "Every shop, hotel and pharmacy on the platform: approve, suspend, change features." },
+  invites: { title: "Invitations", about: "Invite a new business and set its package, plan and price up front." },
+  quotes: { title: "Quotations", about: "Quotes for installation and training, from draft to accepted." },
+  plans: { title: "Plans", about: "What you sell, and how many businesses are on each plan." },
+  payments: { title: "Payments", about: "Subscription payments waiting for you and the full payment history." },
+  revenue: { title: "Revenue", about: "Monthly recurring revenue, money collected and what renews soon." },
+  operations: { title: "Support and jobs", about: "Support tickets, installations and trainings, and the health of integrations." },
+  licences: { title: "Licences", about: "Desktop licences issued to shops and the devices they are bound to." },
+  automation: { title: "Automation", about: "Scheduled jobs that run by themselves, and when they last ran." },
+  deleted: { title: "Deleted businesses", about: "Hidden businesses. Restore one, or erase it for good." },
+  audit: { title: "Admin activity", about: "Everything done in this console, who did it and why." },
+};
 
 export default function PlatformAdmin() {
   const [token, setToken] = useState(() => { try { return sessionStorage.getItem(KEY) || ""; } catch { return ""; } });
   const [admin, setAdmin] = useState("");
   const [data, setData] = useState<Overview | null>(null);
   const [audit, setAudit] = useState<Audit[]>([]);
-  const [tab, setTab] = useState<"businesses" | "plans" | "payments" | "revenue" | "operations" | "licences" | "automation" | "deleted" | "invites" | "quotes" | "audit">("businesses");
+  const [tab, setTab] = useState<TabId>("businesses");
   const [invites, setInvites] = useState<Invite[]>([]);
   const [subs, setSubs] = useState<Record<string, SubSummary>>({});
   const [subOf, setSubOf] = useState<Biz | null>(null);
@@ -140,7 +161,7 @@ export default function PlatformAdmin() {
     } catch (e) { setError(msg(e)); } finally { setBusy(false); }
   }
 
-  const wrap: React.CSSProperties = { maxWidth: 1200, margin: "0 auto", padding: "24px 16px", fontFamily: "\"Manrope Variable\", Manrope, system-ui, sans-serif", color: "#1d2b22" };
+  const wrap: React.CSSProperties = { maxWidth: 1400, margin: "0 auto", padding: "24px 16px", fontFamily: "\"Manrope Variable\", Manrope, system-ui, sans-serif", color: "#1d2b22" };
 
   if (!token) {
     return (
@@ -165,22 +186,41 @@ export default function PlatformAdmin() {
   const perPackage = { retail: all.filter((b) => b.package === "retail").length, hotel: all.filter((b) => b.package === "hotel").length };
   return (
     <main className="pa" style={wrap}>
-      <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-        <div><p style={{ margin: 0, fontSize: 11, letterSpacing: 1.2, color: "#6b7a70", fontWeight: 700 }}>NEXAPOS PLATFORM</p><h1 style={{ margin: "4px 0", fontSize: 24 }}>Businesses</h1></div>
-        <div style={{ fontSize: 13 }}>Signed in as <strong>{admin}</strong> <button style={small} onClick={signOut}>Sign out</button></div>
-      </header>
+      <div className="pa-shell">
+        <aside className="pa-side">
+          <div className="pa-brand"><span className="pa-mark">n</span><span><strong>nexaPOS</strong><small>Platform console</small></span></div>
+          <nav className="pa-nav" aria-label="Sections">
+            {NAV.map((g) => (
+              <div key={g.group} className="pa-group">
+                <span className="pa-group-name">{g.group}</span>
+                {g.items.map(([id, label, Icon]) => (
+                  <button key={id} className={tab === id ? "pa-item on" : "pa-item"} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>
+                    <Icon size={17} strokeWidth={1.9} /><span>{label}</span>
+                    {id === "deleted" && !!data?.deleted?.length && <b>{data.deleted.length}</b>}
+                    {id === "businesses" && !!data?.totals.pending && <b className="gold">{data.totals.pending}</b>}
+                  </button>
+                ))}
+              </div>
+            ))}
+          </nav>
+          <div className="pa-me"><span className="pa-avatar">{(admin || "?").slice(0, 1).toUpperCase()}</span><span><strong>{admin}</strong><small>Platform owner</small></span><button className="pa-out" onClick={signOut}>Sign out</button></div>
+        </aside>
+
+        <div className="pa-content">
+      <header className="pa-head"><div><h1>{TAB_META[tab].title}</h1><p>{TAB_META[tab].about}</p></div></header>
       {error && <p style={{ color: "#b3412f" }}>{error}</p>}
       {result && <pre style={{ ...card, background: "#fff7e0", whiteSpace: "pre-wrap", margin: "12px 0" }}>{result} <button style={small} onClick={() => setResult("")}>Dismiss</button></pre>}
-      <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(140px,1fr))", gap: 12, margin: "16px 0" }}>
-        {[["Businesses", data?.totals.businesses], ["Waiting for approval", data?.totals.pending], ["Active in last 30 days", data?.totals.activeLast30Days], ["Suspended", data?.totals.suspended], ["Users", data?.totals.users], ["Retail package", perPackage.retail], ["Hotel package", perPackage.hotel]].map(([l, v]) => (
-          <div key={String(l)} style={card}><div style={{ fontSize: 12, color: "#6b7a70" }}>{l}</div><div style={{ fontSize: 26, fontWeight: 700 }}>{v ?? "–"}</div></div>
-        ))}
-      </section>
-      <nav className="pa-tabs" style={{ marginBottom: 12 }}>
-        {(["businesses", "plans", "payments", "revenue", "operations", "licences", "automation", "deleted", "invites", "quotes", "audit"] as const).map((t) => <button key={t} style={{ ...small, ...(tab === t ? { background: "#176b4d", color: "#fff" } : {}) }} onClick={() => setTab(t)}>{t === "businesses" ? "Businesses" : t === "plans" ? "Plans" : t === "payments" ? "Payments" : t === "revenue" ? "Revenue" : t === "operations" ? "Operations" : t === "licences" ? "Licences" : t === "automation" ? "Automation" : t === "deleted" ? `Deleted${data?.deleted?.length ? ` (${data.deleted.length})` : ""}` : t === "invites" ? "Invitations" : t === "quotes" ? "Quotations" : "Admin activity"}</button>)}
-        {tab === "businesses" && <select aria-label="Filter by package" style={{ ...input, width: "auto", marginLeft: "auto" }} value={pkgFilter} onChange={(e) => setPkgFilter(e.target.value as "all" | "retail" | "hotel")}><option value="all">All packages</option><option value="retail">Retail only</option><option value="hotel">Hotel only</option></select>}
-        {tab === "businesses" && <input style={{ ...input, maxWidth: 280 }} placeholder="Search name or owner" value={search} onChange={(e) => setSearch(e.target.value)} />}
-      </nav>
+      {tab === "businesses" && (
+        <section className="pa-kpis">
+          {([["Businesses", data?.totals.businesses, ""], ["Waiting for approval", data?.totals.pending, data?.totals.pending ? "gold" : ""], ["Active, last 30 days", data?.totals.activeLast30Days, ""], ["Suspended", data?.totals.suspended, data?.totals.suspended ? "rose" : ""], ["Users", data?.totals.users, ""]] as const).map(([l, v, tone]) => (
+            <div key={l} className={`pa-kpi ${tone}`}><span>{l}</span><strong>{v ?? "–"}</strong></div>
+          ))}
+        </section>)}
+      {tab === "businesses" && (
+        <div className="pa-tabs" style={{ marginBottom: 14 }}>
+          <input style={{ ...input, maxWidth: 320 }} placeholder="Search name or owner" aria-label="Search" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <select aria-label="Filter by package" style={{ ...input, width: "auto" }} value={pkgFilter} onChange={(e) => setPkgFilter(e.target.value as "all" | "retail" | "hotel")}><option value="all">All packages</option><option value="retail">Retail only</option><option value="hotel">Hotel only</option></select>
+        </div>)}
 
       {tab === "businesses" && all.length > 0 && (() => {
         const st = { active: all.filter((b) => b.approvalStatus === "approved" && b.isActive).length, pending: all.filter((b) => b.approvalStatus === "pending").length, suspended: all.filter((b) => b.approvalStatus === "approved" && !b.isActive).length };
@@ -381,6 +421,8 @@ export default function PlatformAdmin() {
         </div>
       )}
       {subOf && <SubscriptionPanel token={token} businessId={subOf.id} businessName={subOf.name} onClose={() => setSubOf(null)} onChanged={() => void load(token)} />}
+        </div>
+      </div>
     </main>
   );
 }
