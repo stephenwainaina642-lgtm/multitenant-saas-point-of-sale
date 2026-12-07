@@ -30,7 +30,7 @@
 /* product tiles */
 .pos-premium .pos-tiles { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .pos-premium .pos-tiles li { display: contents; }
-.pos-premium .pos-tile { position: relative; width: 100%; min-height: 112px; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 4px; padding: 14px; border: 1px solid var(--pos-line); border-radius: 18px; background: rgba(255, 255, 255, .72); text-align: left; transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease; }
+.pos-premium .pos-tile { position: relative; width: 100%; min-height: 112px; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 4px; padding: 14px; border: 1px solid var(--pos-line); border-radius: 18px; background: linear-gradient(180deg, #fff, #f7fbf8); text-align: left; transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease; }
 .pos-premium .pos-tile:not(:disabled):active { transform: scale(.97); }
 .pos-premium .pos-tile:not(:disabled):hover { border-color: #b9d6c6; box-shadow: 0 8px 20px rgba(23, 75, 56, .09); }
 .pos-premium .pos-tile.in-cart { border-color: var(--pos-green-2); background: var(--pos-mint); }
@@ -61,7 +61,7 @@
 
 /* payment */
 .pos-premium .pos-payment-panel { display: grid; gap: 14px; }
-.pos-premium .pos-grand-total { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 16px 18px; border-radius: 18px; background: var(--pos-green); color: #fff; }
+.pos-premium .pos-grand-total { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 16px 18px; border-radius: 18px; background: linear-gradient(135deg, var(--pos-green), var(--pos-green-2)); color: #fff; }
 .pos-premium .pos-grand-total span { opacity: .85; }
 .pos-premium .pos-grand-total strong { font-size: 1.7rem; letter-spacing: -.02em; }
 .pos-premium .pos-subline { margin: -6px 2px 0; color: var(--pos-soft); font-size: .85rem; }
@@ -79,7 +79,7 @@
 .pos-premium .pos-fold[open] > summary::after { content: "–"; }
 .pos-premium .pos-fold[open] { padding-bottom: 14px; display: grid; gap: 10px; }
 .pos-premium .pos-owed { color: var(--pos-gold); font-weight: 600; }
-.pos-premium .pos-complete-button { width: 100%; min-height: 58px; border: 0; border-radius: 18px; background: var(--pos-green); color: #fff; font-size: 1.08rem; font-weight: 700; box-shadow: 0 10px 22px rgba(23, 75, 56, .25); }
+.pos-premium .pos-complete-button { width: 100%; min-height: 58px; border: 0; border-radius: 18px; background: linear-gradient(135deg, var(--pos-green), var(--pos-green-2)); color: #fff; font-size: 1.08rem; font-weight: 700; box-shadow: 0 10px 22px rgba(23, 75, 56, .25); }
 .pos-premium .pos-complete-button:disabled { background: #b9c9c0; box-shadow: none; color: #fff; }
 
 /* floating pay bar (phones only) */
