@@ -11,6 +11,7 @@ import StaffInvite, { staffTokenFromHash } from "./StaffInvite";
 import AppToaster from "./AppToaster";
 import "./receipt-premium.css";
 import "./premium.css";
+import "./glass.css";
 import "./mobile.css"; // last, so the phone layout wins over the desktop styles
 
 installDesktopSiteHint();

@@ -61,7 +61,7 @@ h1 { font: 800 28px/1.15 var(--font); letter-spacing: -.02em; color: var(--ink);
 .system-status span { box-shadow: 0 0 0 3px rgba(57, 167, 109, .18); }
 .topbar-avatar { background: var(--mint); color: var(--green-dark); font-size: 12px; font-weight: 750; border-radius: 10px; }
 
-.sidebar { background: linear-gradient(180deg, #0f3a2c 0%, #0a2a20 100%); border-right: 0; }
+.sidebar { background: #0f3a2c; border-right: 0; }
 .sidebar .brand-name { color: #fff; }
 .sidebar .brand-name span { color: #7bd3a8; }
 .sidebar .brand-caption { font-size: 10px; letter-spacing: .12em; color: #7ea896; }
@@ -104,10 +104,10 @@ h1 { font: 800 28px/1.15 var(--font); letter-spacing: -.02em; color: var(--ink);
   transition: background .15s, border-color .15s, box-shadow .15s, transform .05s;
 }
 .button-primary, .pos-primary-button, .int-btn.int-btn-primary {
-  border: 1px solid var(--green-dark); background: linear-gradient(180deg, #1b7a57, var(--green)); color: #fff;
+  border: 1px solid var(--green-dark); background: var(--green); color: #fff;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), 0 1px 2px rgba(15, 46, 36, .2);
 }
-.button-primary:hover:not(:disabled), .pos-primary-button:hover:not(:disabled) { background: linear-gradient(180deg, #176b4d, var(--green-dark)); }
+.button-primary:hover:not(:disabled), .pos-primary-button:hover:not(:disabled) { background: var(--green-dark); }
 .button-secondary, .pos-secondary-button, .sales-view-button, .int-btn {
   border: 1px solid var(--line); background: #fff; color: var(--ink-2); box-shadow: 0 1px 1px rgba(15, 46, 36, .04);
 }
