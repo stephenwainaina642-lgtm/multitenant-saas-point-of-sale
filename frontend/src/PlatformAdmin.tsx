@@ -1,4 +1,5 @@
 import PasswordInput from "./PasswordInput";
+import "./platform-admin.css";
 import { useCallback, useEffect, useState } from "react";
 import { apiRequest, SESSION_MARKER } from "./api/client";
 import { money } from "./money";
@@ -142,7 +143,7 @@ export default function PlatformAdmin() {
 
   if (!token) {
     return (
-      <main style={{ ...wrap, maxWidth: 420, paddingTop: 80 }}>
+      <main className="pa" style={{ ...wrap, maxWidth: 420, paddingTop: 80 }}>
         <div style={card}>
           <p style={{ margin: 0, fontSize: 11, letterSpacing: 1.2, color: "#6b7a70", fontWeight: 700 }}>NEXAPOS PLATFORM</p>
           <h1 style={{ margin: "6px 0 16px", fontSize: 22 }}>Platform sign-in</h1>
@@ -162,19 +163,19 @@ export default function PlatformAdmin() {
   const all = data?.businesses ?? [];
   const perPackage = { retail: all.filter((b) => b.package === "retail").length, hotel: all.filter((b) => b.package === "hotel").length };
   return (
-    <main style={wrap}>
+    <main className="pa" style={wrap}>
       <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
         <div><p style={{ margin: 0, fontSize: 11, letterSpacing: 1.2, color: "#6b7a70", fontWeight: 700 }}>NEXAPOS PLATFORM</p><h1 style={{ margin: "4px 0", fontSize: 24 }}>Businesses</h1></div>
         <div style={{ fontSize: 13 }}>Signed in as <strong>{admin}</strong> <button style={small} onClick={signOut}>Sign out</button></div>
       </header>
       {error && <p style={{ color: "#b3412f" }}>{error}</p>}
       {result && <pre style={{ ...card, background: "#fff7e0", whiteSpace: "pre-wrap", margin: "12px 0" }}>{result} <button style={small} onClick={() => setResult("")}>Dismiss</button></pre>}
-      <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 12, margin: "16px 0" }}>
+      <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(140px,1fr))", gap: 12, margin: "16px 0" }}>
         {[["Businesses", data?.totals.businesses], ["Waiting for approval", data?.totals.pending], ["Active in last 30 days", data?.totals.activeLast30Days], ["Suspended", data?.totals.suspended], ["Users", data?.totals.users], ["Retail package", perPackage.retail], ["Hotel package", perPackage.hotel]].map(([l, v]) => (
           <div key={String(l)} style={card}><div style={{ fontSize: 12, color: "#6b7a70" }}>{l}</div><div style={{ fontSize: 26, fontWeight: 700 }}>{v ?? "–"}</div></div>
         ))}
       </section>
-      <nav style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+      <nav className="pa-tabs" style={{ marginBottom: 12 }}>
         {(["businesses", "plans", "payments", "revenue", "operations", "licences", "automation", "deleted", "invites", "quotes", "audit"] as const).map((t) => <button key={t} style={{ ...small, ...(tab === t ? { background: "#176b4d", color: "#fff" } : {}) }} onClick={() => setTab(t)}>{t === "businesses" ? "Businesses" : t === "plans" ? "Plans" : t === "payments" ? "Payments" : t === "revenue" ? "Revenue" : t === "operations" ? "Operations" : t === "licences" ? "Licences" : t === "automation" ? "Automation" : t === "deleted" ? `Deleted${data?.deleted?.length ? ` (${data.deleted.length})` : ""}` : t === "invites" ? "Invitations" : t === "quotes" ? "Quotations" : "Admin activity"}</button>)}
         {tab === "businesses" && <select aria-label="Filter by package" style={{ ...input, width: "auto", marginLeft: "auto" }} value={pkgFilter} onChange={(e) => setPkgFilter(e.target.value as "all" | "retail" | "hotel")}><option value="all">All packages</option><option value="retail">Retail only</option><option value="hotel">Hotel only</option></select>}
         {tab === "businesses" && <input style={{ ...input, maxWidth: 280 }} placeholder="Search name or owner" value={search} onChange={(e) => setSearch(e.target.value)} />}

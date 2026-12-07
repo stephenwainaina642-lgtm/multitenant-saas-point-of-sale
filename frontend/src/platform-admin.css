@@ -1,0 +1,24 @@
+/* Platform console (web): keep every page inside the screen. Wide tables scroll inside their own box, not the whole page. */
+.pa { width: 100%; max-width: 1200px; overflow-x: clip; }
+.pa * { box-sizing: border-box; }
+.pa-tabs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pa-tabs > select, .pa-tabs > input { flex: 1 1 180px; min-width: 0; }
+.pa table { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.pa td, .pa th { white-space: normal !important; overflow-wrap: anywhere; min-width: 84px; }
+.pa td[style*="min-width"] { min-width: 150px; }
+.pa pre { max-width: 100%; overflow-x: auto; white-space: pre-wrap; }
+.pa img, .pa canvas, .pa svg { max-width: 100%; }
+.pa input, .pa select, .pa textarea { max-width: 100%; }
+.pa section[style*="grid"] { min-width: 0; }
+@media (max-width: 640px) {
+  .pa { padding-left: 10px !important; padding-right: 10px !important; }
+  .pa h1 { font-size: 20px !important; }
+  .pa-tabs button { flex: 1 1 auto; min-height: 38px; }
+  .pa [style*="grid-template-columns"]:not([style*="auto-fit"]) { grid-template-columns: 1fr !important; }
+  /* tables turn into stacked cards: nothing to scroll sideways */
+  .pa table, .pa tbody, .pa tr, .pa td { display: block; width: 100%; }
+  .pa thead { display: none; }
+  .pa tr { border-top: 1px solid #e3eae5 !important; padding: 10px 4px; }
+  .pa td { border: 0 !important; padding: 4px 10px !important; min-width: 0 !important; font-size: 13px; }
+  .pa td button { margin: 2px 4px 2px 0; }
+}
