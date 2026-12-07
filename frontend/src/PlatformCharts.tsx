@@ -73,7 +73,7 @@ export function Columns({ data, empty = "Nothing to show yet." }: { data: { labe
 }
 
 /** Smooth area chart for a time series (dark panels). */
-export function AreaChart({ data, id = "ac" }: { data: { label: string; value: number }[]; id?: string }) {
+export function AreaChart({ data }: { data: { label: string; value: number }[]; id?: string }) {
   if (data.length < 2 || data.every((d) => d.value === 0)) return <p className="pc-empty pc-empty-dark">Money collected will chart here once payments are approved.</p>;
   const W = 440, H = 170, px = 14, top = 26, bottom = 24;
   const max = Math.max(1, ...data.map((d) => d.value));
@@ -88,11 +88,8 @@ export function AreaChart({ data, id = "ac" }: { data: { label: string; value: n
   const every = data.length > 8 ? 2 : 1;
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="pc-area" role="img" aria-label={`Money collected per month: ${data.map((d) => `${d.label} ${money(d.value)}`).join(", ")}`}>
-      <defs>
-        <linearGradient id={`${id}-f`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#7ee0b0" stopOpacity=".5" /><stop offset="1" stopColor="#7ee0b0" stopOpacity="0" /></linearGradient>
-      </defs>
       {[0.25, 0.5, 0.75].map((f) => <line key={f} x1={px} x2={W - px} y1={top + f * (H - top - bottom)} y2={top + f * (H - top - bottom)} stroke="rgba(255,255,255,.07)" />)}
-      <path d={area} fill={`url(#${id}-f)`} />
+      <path d={area} fill="rgba(126,224,176,.16)" />
       <path d={line} fill="none" stroke="#7ee0b0" strokeWidth="2.5" strokeLinecap="round" />
       <circle cx={last.x} cy={last.y} r="9" fill="#7ee0b0" opacity=".18" />
       <circle cx={last.x} cy={last.y} r="4.5" fill="#0f2a20" stroke="#7ee0b0" strokeWidth="2.5" />

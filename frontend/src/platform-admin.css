@@ -188,3 +188,25 @@ body:has(.pa):not(:has(.nl)) { background: #f1f6f3; }
 .pa .pa-send:disabled { opacity: .4; cursor: default; }
 @media (max-width: 640px) { .pa-msg { max-width: 92%; } .pa-msgs { max-height: calc(100vh - 330px); } }
 .pa .pa-compose input:focus, .pa .pa-compose input:focus-visible { outline: none !important; border: 0 !important; box-shadow: none; }
+
+/* =====================================================================
+   GLASS LAYER: phone system fonts, frosted glass over a flat backdrop, no gradients.
+   ===================================================================== */
+.pa { --phone-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, system-ui, sans-serif;
+  --glass: rgba(255,255,255,.6); --glass-line: rgba(255,255,255,.85); position: relative; isolation: isolate; }
+.pa, .pa h1, .pa h2, .pa h3, .pa .pa-brand strong, .pa .pa-mark, .pa :is(span, strong, b, p, td, th, label, a, div, small, button, input, select, textarea) { font-family: var(--phone-font) !important; }
+body:has(.pa) { background: #e8f1ec; }
+.pa::before { content: ""; position: fixed; z-index: -1; pointer-events: none; width: 46vmax; height: 46vmax; right: -12vmax; top: -16vmax; border-radius: 50%; background: #a9d8c2;
+  box-shadow: -62vmax 70vmax 0 -6vmax #bde2d0, -30vmax 30vmax 0 -26vmax #86c8ab; }
+.pa::after { content: ""; position: fixed; z-index: -1; pointer-events: none; width: 22vmax; height: 22vmax; left: 38%; bottom: -8vmax; border-radius: 50%; background: #d9ecdf; }
+.pa .pc-card, .pa .pa-chat, .pa section:not(.pa-hero):not([style*="grid"]) { background: var(--glass); border: 1px solid var(--glass-line); -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5); box-shadow: 0 8px 30px rgba(15,46,36,.10), inset 0 1px 0 rgba(255,255,255,.6); }
+.pa .pa-side { background: rgba(15,58,44,.88); -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4); border: 1px solid rgba(255,255,255,.12); }
+.pa .pa-mark { background: #7ee0b0; box-shadow: none; }
+.pa .pa-item.on { background: rgba(126,224,176,.2) !important; }
+.pa .pa-hero { background: rgba(15,58,44,.9); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); border: 1px solid rgba(255,255,255,.14); box-shadow: 0 16px 44px rgba(15,46,36,.28); }
+.pa .pa-hero::before { background: none; mask-image: none; -webkit-mask-image: none; width: 260px; height: 260px; inset: auto; right: -70px; top: -90px; border-radius: 50%; background: rgba(126,224,176,.2); opacity: 1; }
+.pa .pc-track i { background: #176b4d; }
+.pa .pa-chat-bar { background: #0f3a2c; }
+.pa .pa-msg.me { background: #176b4d; }
+.pa table { background: transparent; }
+.pa input:not([type="checkbox"]), .pa select, .pa textarea { background: rgba(255,255,255,.7); border: 1px solid rgba(15,46,36,.14); }

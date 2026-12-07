@@ -218,10 +218,10 @@ export default function AdminApp() {
         {tab === "home" && (<>
           <section className="nl-hero">
             <div className="nl-orb" aria-label={`${pctActive}% of businesses active this month`} role="img">
-              <svg viewBox="0 0 120 120"><defs><linearGradient id="orbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#3df5ff" /><stop offset="1" stopColor="#8b5cff" /></linearGradient></defs>
+              <svg viewBox="0 0 120 120">
                 <circle className="o1" cx="60" cy="60" r="56" /><circle className="o2" cx="60" cy="60" r="47" />
                 <circle cx="60" cy="60" r="38" fill="none" stroke="rgba(120,170,255,.16)" strokeWidth="6" />
-                <circle cx="60" cy="60" r="38" fill="none" stroke="url(#orbg)" strokeWidth="6" strokeLinecap="round" strokeDasharray={`${(pctActive / 100) * 238.76} 238.76`} transform="rotate(-90 60 60)" />
+                <circle cx="60" cy="60" r="38" fill="none" stroke="#3df5ff" strokeWidth="6" strokeLinecap="round" strokeDasharray={`${(pctActive / 100) * 238.76} 238.76`} transform="rotate(-90 60 60)" />
               </svg>
               <span><b>{pctActive}%</b><small>active</small></span>
             </div>
