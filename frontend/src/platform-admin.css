@@ -88,7 +88,7 @@ body:has(.pa):not(:has(.nl)) { background: #f1f6f3; }
 .pa-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 0 0 16px; }
 .pa-kpi { background: #fff; border: 1px solid #dfe7e1; border-radius: 16px; padding: 14px 16px; display: grid; gap: 4px; box-shadow: 0 6px 20px rgba(23,107,77,.05); position: relative; overflow: hidden; }
 .pa-kpi span { font-size: 12.5px; color: #5d7066; font-weight: 600; }
-.pa-kpi strong { font: 800 30px/1.1 "Plus Jakarta Sans Variable", system-ui, sans-serif; letter-spacing: -.03em; color: #0f2a20; font-variant-numeric: tabular-nums; }
+.pa-kpi strong { white-space: nowrap; font: 800 clamp(22px, 2.2vw, 28px)/1.15 "Plus Jakarta Sans Variable", system-ui, sans-serif; letter-spacing: -.03em; color: #0f2a20; font-variant-numeric: tabular-nums; }
 .pa-kpi.gold::after, .pa-kpi.rose::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: #e0a526; }
 .pa-kpi.rose::after { background: #d2574d; }
 .pa-kpi.gold strong { color: #8a5d00; } .pa-kpi.rose strong { color: #a53a31; }
@@ -121,3 +121,31 @@ body:has(.pa):not(:has(.nl)) { background: #f1f6f3; }
   .pa-head p { font-size: 13px; }
   .pa-me .pa-avatar { display: none; }
 }
+
+/* ================= overview hero: the one bold moment ================= */
+.pa-hero { position: relative; overflow: hidden; display: grid; gap: 22px; padding: 26px; margin: 0 0 16px; border-radius: 26px; color: #e9f5ef;
+  background: radial-gradient(900px 380px at 100% -10%, rgba(126,224,176,.28), transparent 60%), radial-gradient(600px 300px at -10% 110%, rgba(56,181,133,.22), transparent 60%), linear-gradient(135deg, #0d261c 0%, #134330 100%);
+  box-shadow: 0 24px 60px rgba(15,42,32,.35); }
+.pa-hero::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .5; background-image: linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px); background-size: 44px 44px; mask-image: radial-gradient(circle at 80% 20%, #000, transparent 70%); -webkit-mask-image: radial-gradient(circle at 80% 20%, #000, transparent 70%); }
+.pa-hero > * { position: relative; }
+.pa-hero-hi { margin: 0; font-size: 14px; color: #9fcdb8; font-weight: 600; }
+.pa-hero-label { margin: 14px 0 4px; font-size: 14px; color: #bfe0d0; }
+.pa-hero-n { display: block; font: 800 clamp(36px, 7vw, 62px)/1.05 "Plus Jakarta Sans Variable", system-ui, sans-serif; letter-spacing: -.04em; color: #fff; font-variant-numeric: tabular-nums; }
+.pa-hero-row { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 16px; font-size: 14px; color: #bfe0d0; }
+.pa-hero-row b { color: #fff; font: 800 16px "Plus Jakarta Sans Variable", system-ui, sans-serif; margin-right: 4px; }
+.pa-hero-chart { align-self: end; min-width: 0; }
+.pa-hero-chart p { margin: 0 0 4px; font-size: 13px; color: #9fcdb8; font-weight: 600; }
+.pc-area { width: 100%; height: auto; display: block; }
+.pc-area-val { font: 800 12px "Plus Jakarta Sans Variable", system-ui, sans-serif; fill: #fff; }
+.pc-area-lab { font: 600 10px "Manrope Variable", system-ui, sans-serif; fill: #8fb9a6; }
+.pc-empty-dark { color: #9fcdb8; }
+@media (min-width: 1000px) { .pa-hero { grid-template-columns: 1.1fr 1fr; align-items: center; padding: 34px 36px; } }
+@media (prefers-reduced-motion: no-preference) { .pa-hero { animation: pa-rise .6s cubic-bezier(.2,.8,.2,1); } @keyframes pa-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } } }
+.pa-feed { padding: 8px 18px 12px; margin-top: 14px; }
+.pa-feed h3 { padding-top: 10px; }
+.pa-feed-row { display: grid; grid-template-columns: 150px 1fr auto; gap: 14px; align-items: baseline; padding: 10px 0; border-top: 1px solid #e8eee9; font-size: 13.5px; }
+.pa-feed-row time { color: #5d7066; font-variant-numeric: tabular-nums; font-size: 12.5px; }
+.pa-feed-row strong { text-transform: capitalize; font-weight: 700; color: #0f2a20; }
+.pa-feed-row em { display: block; font-style: normal; color: #8a5d00; font-size: 12.5px; margin-top: 2px; }
+.pa-feed-row small { color: #5d7066; }
+@media (max-width: 640px) { .pa-hero { padding: 20px 18px; border-radius: 22px; } .pa-feed-row { grid-template-columns: 1fr; gap: 2px; } .pa-feed-row small { order: 3; } }

@@ -1,7 +1,7 @@
 import PasswordInput from "./PasswordInput";
 import "./platform-admin.css";
-import { Building2, CreditCard, FileText, KeyRound, Layers, Mail, ScrollText, Trash2, TrendingUp, Wrench, Zap, type LucideIcon } from "lucide-react";
-import { Bars, CHART, Donut } from "./PlatformCharts";
+import { Building2, LayoutDashboard, CreditCard, FileText, KeyRound, Layers, Mail, ScrollText, Trash2, TrendingUp, Wrench, Zap, type LucideIcon } from "lucide-react";
+import { AreaChart, Bars, CHART, CountUp, Donut } from "./PlatformCharts";
 import { useCallback, useEffect, useState } from "react";
 import { apiRequest, SESSION_MARKER } from "./api/client";
 import { money } from "./money";
@@ -48,14 +48,16 @@ const primary: React.CSSProperties = { padding: "10px 14px", border: 0, borderRa
 const small: React.CSSProperties = { padding: "5px 9px", border: "1px solid #cfd9d2", borderRadius: 6, background: "#fff", cursor: "pointer", fontSize: 12 };
 
 const needsName = (k?: string) => k === "erase";
-type TabId = "businesses" | "plans" | "payments" | "revenue" | "operations" | "licences" | "automation" | "deleted" | "invites" | "quotes" | "audit";
+type TabId = "overview" | "businesses" | "plans" | "payments" | "revenue" | "operations" | "licences" | "automation" | "deleted" | "invites" | "quotes" | "audit";
 const NAV: { group: string; items: [TabId, string, LucideIcon][] }[] = [
+  { group: "Overview", items: [["overview", "Overview", LayoutDashboard]] },
   { group: "Customers", items: [["businesses", "Businesses", Building2], ["invites", "Invitations", Mail], ["quotes", "Quotations", FileText]] },
   { group: "Money", items: [["plans", "Plans", Layers], ["payments", "Payments", CreditCard], ["revenue", "Revenue", TrendingUp]] },
   { group: "Operations", items: [["operations", "Support and jobs", Wrench], ["licences", "Licences", KeyRound], ["automation", "Automation", Zap]] },
   { group: "Records", items: [["deleted", "Deleted", Trash2], ["audit", "Admin activity", ScrollText]] },
 ];
 const TAB_META: Record<TabId, { title: string; about: string }> = {
+  overview: { title: "Overview", about: "" },
   businesses: { title: "Businesses", about: "Every shop, hotel and pharmacy on the platform: approve, suspend, change features." },
   invites: { title: "Invitations", about: "Invite a new business and set its package, plan and price up front." },
   quotes: { title: "Quotations", about: "Quotes for installation and training, from draft to accepted." },
@@ -74,7 +76,7 @@ export default function PlatformAdmin() {
   const [admin, setAdmin] = useState("");
   const [data, setData] = useState<Overview | null>(null);
   const [audit, setAudit] = useState<Audit[]>([]);
-  const [tab, setTab] = useState<TabId>("businesses");
+  const [tab, setTab] = useState<TabId>("overview");
   const [invites, setInvites] = useState<Invite[]>([]);
   const [subs, setSubs] = useState<Record<string, SubSummary>>({});
   const [subOf, setSubOf] = useState<Biz | null>(null);
@@ -95,6 +97,8 @@ export default function PlatformAdmin() {
   const [result, setResult] = useState("");
   const [form, setForm] = useState({ email: "", password: "", code: "" });
 
+  const [rev, setRev] = useState<{ monthly: { m: string; total: number }[]; summary: { mrr: number; collected: number; pendingCount: number; payingCustomers: number } } | null>(null);
+  useEffect(() => { if (token) apiRequest<NonNullable<typeof rev>>("/platform/revenue", { token }).then((r) => setRev(r.data ?? null)).catch(() => setRev(null)); }, [token]);
   const load = useCallback(async (t: string) => {
     try {
       const [o, a, me, iv, sb] = await Promise.all([
@@ -207,34 +211,54 @@ export default function PlatformAdmin() {
         </aside>
 
         <div className="pa-content">
-      <header className="pa-head"><div><h1>{TAB_META[tab].title}</h1><p>{TAB_META[tab].about}</p></div></header>
+      {tab !== "overview" && <header className="pa-head"><div><h1>{TAB_META[tab].title}</h1><p>{TAB_META[tab].about}</p></div></header>}
       {error && <p style={{ color: "#b3412f" }}>{error}</p>}
       {result && <pre style={{ ...card, background: "#fff7e0", whiteSpace: "pre-wrap", margin: "12px 0" }}>{result} <button style={small} onClick={() => setResult("")}>Dismiss</button></pre>}
-      {tab === "businesses" && (
-        <section className="pa-kpis">
-          {([["Businesses", data?.totals.businesses, ""], ["Waiting for approval", data?.totals.pending, data?.totals.pending ? "gold" : ""], ["Active, last 30 days", data?.totals.activeLast30Days, ""], ["Suspended", data?.totals.suspended, data?.totals.suspended ? "rose" : ""], ["Users", data?.totals.users, ""]] as const).map(([l, v, tone]) => (
-            <div key={l} className={`pa-kpi ${tone}`}><span>{l}</span><strong>{v ?? "–"}</strong></div>
-          ))}
-        </section>)}
+      {tab === "overview" && (() => {
+        const sales30 = all.reduce((n, b) => n + Number(b.sales30dTotal || 0), 0);
+        const st = { active: all.filter((b) => b.approvalStatus === "approved" && b.isActive).length, pending: all.filter((b) => b.approvalStatus === "pending").length, suspended: all.filter((b) => b.approvalStatus === "approved" && !b.isActive).length };
+        const top = [...all].sort((a, b) => Number(b.sales30dTotal) - Number(a.sales30dTotal)).filter((b) => Number(b.sales30dTotal) > 0).slice(0, 5);
+        const hour = new Date().getHours();
+        const months = (rev?.monthly ?? []).slice(-12).map((x) => ({ label: new Date(`${x.m}-01T12:00:00Z`).toLocaleDateString("en-KE", { month: "short" }), value: Number(x.total) }));
+        return (<>
+          <section className="pa-hero">
+            <div className="pa-hero-text">
+              <p className="pa-hero-hi">{hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"}{admin ? `, ${admin}` : ""}</p>
+              <p className="pa-hero-label">Sales processed across every business, last 30 days</p>
+              <strong className="pa-hero-n"><CountUp value={sales30} format={(n) => kes(n)} /></strong>
+              <div className="pa-hero-row">
+                <span><b>{data?.totals.businesses ?? 0}</b> businesses</span>
+                <span><b>{data?.totals.activeLast30Days ?? 0}</b> active this month</span>
+                <span><b>{data?.totals.users ?? 0}</b> people using it</span>
+              </div>
+            </div>
+            <div className="pa-hero-chart"><p>Money collected, by month</p><AreaChart data={months} /></div>
+          </section>
+          <section className="pa-kpis">
+            {([["Monthly recurring revenue", rev ? kes(rev.summary.mrr) : "–", ""], ["Paying customers", rev?.summary.payingCustomers ?? "–", ""], ["Waiting for approval", st.pending, st.pending ? "gold" : ""], ["Payments to review", rev?.summary.pendingCount ?? "–", rev?.summary.pendingCount ? "gold" : ""], ["Suspended", st.suspended, st.suspended ? "rose" : ""]] as const).map(([l, v, tone]) => (
+              <div key={l} className={`pa-kpi ${tone}`}><span>{l}</span><strong>{v}</strong></div>
+            ))}
+          </section>
+          <section className="pa-charts">
+            <div className="pc-card"><h3>Business status</h3><Donut centre={all.length} caption="businesses" slices={[{ label: "Active", value: st.active, color: CHART.green }, { label: "Waiting for approval", value: st.pending, color: CHART.gold }, { label: "Suspended", value: st.suspended, color: CHART.rose }]} /></div>
+            <div className="pc-card"><h3>Packages</h3><Donut centre={perPackage.retail + perPackage.hotel} caption="in use" slices={[{ label: "Retail", value: perPackage.retail, color: CHART.green }, { label: "Hotel & restaurant", value: perPackage.hotel, color: CHART.mint }]} /></div>
+            <div className="pc-card"><h3>Top businesses, last 30 days</h3><Bars rows={top.map((b) => ({ label: b.name, value: Number(b.sales30dTotal) }))} empty="No sales in the last 30 days." /></div>
+          </section>
+          <section className="pc-card pa-feed">
+            <h3>Recent activity</h3>
+            {audit.length === 0 ? <p className="pc-empty">Nothing has been done in this console yet.</p> : audit.slice(0, 6).map((a) => (
+              <div key={a.id} className="pa-feed-row"><time>{when(a.createdAt)}</time><span><strong>{a.action.replace(/[._]/g, " ")}</strong>{a.reason && <em>{a.reason}</em>}</span><small>{a.adminName}</small></div>
+            ))}
+          </section>
+        </>);
+      })()}
       {tab === "businesses" && (
         <div className="pa-tabs" style={{ marginBottom: 14 }}>
           <input style={{ ...input, maxWidth: 320 }} placeholder="Search name or owner" aria-label="Search" value={search} onChange={(e) => setSearch(e.target.value)} />
           <select aria-label="Filter by package" style={{ ...input, width: "auto" }} value={pkgFilter} onChange={(e) => setPkgFilter(e.target.value as "all" | "retail" | "hotel")}><option value="all">All packages</option><option value="retail">Retail only</option><option value="hotel">Hotel only</option></select>
         </div>)}
 
-      {tab === "businesses" && all.length > 0 && (() => {
-        const st = { active: all.filter((b) => b.approvalStatus === "approved" && b.isActive).length, pending: all.filter((b) => b.approvalStatus === "pending").length, suspended: all.filter((b) => b.approvalStatus === "approved" && !b.isActive).length };
-        const top = [...all].sort((a, b) => Number(b.sales30dTotal) - Number(a.sales30dTotal)).filter((b) => Number(b.sales30dTotal) > 0).slice(0, 5);
-        return (
-          <section className="pa-charts">
-            <div className="pc-card"><h3>Business status</h3><Donut centre={all.length} caption="businesses" slices={[{ label: "Active", value: st.active, color: CHART.green }, { label: "Waiting for approval", value: st.pending, color: CHART.gold }, { label: "Suspended", value: st.suspended, color: CHART.rose }]} /></div>
-            <div className="pc-card"><h3>Packages</h3><Donut centre={perPackage.retail + perPackage.hotel} caption="in use" slices={[{ label: "Retail", value: perPackage.retail, color: CHART.green }, { label: "Hotel & restaurant", value: perPackage.hotel, color: CHART.mint }]} /></div>
-            <div className="pc-card"><h3>Top businesses, last 30 days</h3><Bars rows={top.map((b) => ({ label: b.name, value: Number(b.sales30dTotal) }))} empty="No sales in the last 30 days." /></div>
-          </section>
-        );
-      })()}
-
-      {tab === "businesses" ? (
+      {tab === "overview" ? null : tab === "businesses" ? (
         <div style={{ ...card, padding: 0, overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
             <thead><tr style={{ textAlign: "left", background: "#f4f8f5" }}>{["Business", "Owner", "Usage", "Sales", "Package", "Status", "Actions"].map((h) => <th key={h} style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>{h}</th>)}</tr></thead>
