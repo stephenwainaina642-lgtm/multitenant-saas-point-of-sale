@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Activity, Building2, ChevronRight, Home, LayoutGrid, LogOut, RefreshCw, Terminal, X } from "lucide-react";
+import { Activity, Building2, ChevronRight, Home, LayoutGrid, LogOut, Mic, RefreshCw, Send, Sparkles, Volume2, VolumeX, X } from "lucide-react";
 import PlatformAdmin from "./PlatformAdmin";
 import { API_BASE_URL, apiRequest, SESSION_MARKER } from "./api/client";
 import { money } from "./money";
@@ -16,7 +16,9 @@ type Biz = {
 };
 type Overview = { totals: { businesses: number; pending: number; suspended: number; activeLast30Days: number; users: number }; businesses: Biz[] };
 type Audit = { id: string; action: string; businessId: string | null; reason: string; adminName: string; createdAt: string };
-type Tab = "home" | "businesses" | "activity" | "shell" | "console";
+type Tab = "home" | "businesses" | "ai" | "activity" | "console";
+type Chat = { who: "me" | "ai"; text: string; pending?: string; strict?: boolean };
+type Reply = { speech: string; pending?: string; strict?: boolean; ai: boolean };
 type Act = "approve" | "reject" | "suspend" | "reactivate" | "reset-owner";
 
 const KEY = "platform_token";
@@ -38,34 +40,13 @@ const status = (b: Biz) => (b.approvalStatus === "pending" ? "pending" : b.appro
 const STATUS_LABEL = { pending: "Waiting", rejected: "Rejected", suspended: "Suspended", active: "Active" } as const;
 
 
-const BOOT = ["nexalink control plane v1.0", "[ ok ] tls session established", "[ ok ] session guard armed", "[ ok ] audit log online", "authentication required_"];
-const bar = (ratio: number, n = 14) => "█".repeat(Math.max(0, Math.round(ratio * n))) + "░".repeat(Math.max(0, n - Math.round(ratio * n)));
-const pad = (t: string, n: number) => (t.length > n ? t.slice(0, n - 1) + "…" : t.padEnd(n));
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("en-KE", { hour: "2-digit", minute: "2-digit", hour12: false });
-
-function MatrixRain() {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const c = ref.current; if (!c || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const ctx = c.getContext("2d"); if (!ctx) return;
-    const size = 15; let cols = 0; let drops: number[] = [];
-    const fit = () => { c.width = innerWidth; c.height = innerHeight; cols = Math.ceil(c.width / size); drops = Array.from({ length: cols }, () => Math.random() * -40); };
-    fit(); addEventListener("resize", fit);
-    const chars = "01アイウエオカキクケコサシスセソタチツテト{}[]<>/\\$#%";
-    const t = setInterval(() => {
-      ctx.fillStyle = "rgba(2,5,3,.12)"; ctx.fillRect(0, 0, c.width, c.height);
-      ctx.fillStyle = "#39ff7a"; ctx.font = `${size}px monospace`;
-      drops.forEach((y, i) => { ctx.fillText(chars[Math.floor(Math.random() * chars.length)]!, i * size, y * size); drops[i] = y * size > c.height && Math.random() > 0.975 ? 0 : y + 1; });
-    }, 70);
-    return () => { clearInterval(t); removeEventListener("resize", fit); };
-  }, []);
-  return <canvas ref={ref} className="pa-rain" aria-hidden="true" />;
-}
+type SR = { lang: string; interimResults: boolean; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null; start(): void; stop(): void };
+const SpeechRec = (): (new () => SR) | null => { const w = window as unknown as { SpeechRecognition?: new () => SR; webkitSpeechRecognition?: new () => SR }; return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null; };
 
 export default function AdminApp() {
   const [token, setToken] = useState(() => { try { return sessionStorage.getItem(KEY) || ""; } catch { return ""; } });
   const [form, setForm] = useState({ email: "", password: "", code: "" });
-  const [boot, setBoot] = useState(0);
   const [tab, setTab] = useState<Tab>("home");
   const [data, setData] = useState<Overview | null>(null);
   const [audit, setAudit] = useState<Audit[]>([]);
@@ -79,22 +60,20 @@ export default function AdminApp() {
   const [reason, setReason] = useState("");
   const [mods, setMods] = useState<string[]>([]);
   const [note, setNote] = useState("");
-  const [probe, setProbe] = useState<{ ms: number; db: boolean; at: Date } | null>(null);
-  const [out, setOut] = useState<{ t: string; c?: string }[]>([{ t: "nexalink shell. type help", c: "dim" }]);
-  const [cmd, setCmd] = useState("");
+  const [online, setOnline] = useState<boolean | null>(null);
+  // assistant
+  const [chat, setChat] = useState<Chat[]>([]);
+  const [say, setSay] = useState("");
+  const [thinking, setThinking] = useState(false);
+  const [lang, setLang] = useState<"en" | "sw">(() => { try { return localStorage.getItem("nl_lang") === "sw" ? "sw" : "en"; } catch { return "en"; } });
+  const [speak, setSpeak] = useState(() => { try { return localStorage.getItem("nl_speak") !== "0"; } catch { return true; } });
+  const [listening, setListening] = useState(false);
+  const recRef = useRef<SR | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (token) return;
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { setBoot(BOOT.length); return; }
-    const t = setInterval(() => setBoot((n) => (n >= BOOT.length ? n : n + 1)), 260);
-    return () => clearInterval(t);
-  }, [token]);
+  const canListen = typeof window !== "undefined" && SpeechRec() !== null;
 
   const load = useCallback(async () => {
-    // Real health probe: round trip to the API and whether it can reach its database.
-    const t0 = performance.now();
-    fetch(`${API_BASE_URL}/health/ready`, { cache: "no-store" }).then((r) => setProbe({ ms: Math.round(performance.now() - t0), db: r.ok, at: new Date() })).catch(() => setProbe({ ms: Math.round(performance.now() - t0), db: false, at: new Date() }));
+    fetch(`${API_BASE_URL}/health/ready`, { cache: "no-store" }).then((r) => setOnline(r.ok)).catch(() => setOnline(false));
     try {
       const [o, a, me] = await Promise.all([
         apiRequest<Overview>("/platform/overview", { token: SESSION_MARKER }),
@@ -114,7 +93,8 @@ export default function AdminApp() {
     document.addEventListener("visibilitychange", on);
     return () => document.removeEventListener("visibilitychange", on);
   }, [token, load]);
-  useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [out, tab]);
+  useEffect(() => { if (tab === "ai") endRef.current?.scrollIntoView({ block: "end" }); }, [chat, thinking, tab]);
+  useEffect(() => { try { localStorage.setItem("nl_lang", lang); localStorage.setItem("nl_speak", speak ? "1" : "0"); } catch { /* ignore */ } }, [lang, speak]);
 
   async function signIn(ev: React.FormEvent) {
     ev.preventDefault(); setBusy(true); setError("");
@@ -126,7 +106,8 @@ export default function AdminApp() {
   async function signOut() {
     try { await apiRequest("/platform/logout", { method: "POST" }); } catch { /* the cookie expires on its own */ }
     try { sessionStorage.removeItem(KEY); } catch { /* ignore */ }
-    setToken(""); setData(null); setOpen(null); setBoot(0);
+    window.speechSynthesis?.cancel();
+    setToken(""); setData(null); setOpen(null); setChat([]);
   }
   const post = async (path: string, body: object) => {
     setBusy(true); setError("");
@@ -137,7 +118,7 @@ export default function AdminApp() {
     ev.preventDefault(); if (!open || !act) return;
     const r = await post(`/platform/businesses/${open.id}/${act}`, { reason });
     if (!r) return;
-    setNote(act === "reset-owner" && r.data?.temporaryPassword ? `temp password for ${r.data.ownerEmail}: ${r.data.temporaryPassword}  (shown once, give it to the owner)` : `${act}: ok`);
+    setNote(act === "reset-owner" && r.data?.temporaryPassword ? `Temporary password for ${r.data.ownerEmail}: ${r.data.temporaryPassword} (shown once, give it to the owner)` : `${ACT_LABEL[act]}: done`);
     setAct(null); setReason(""); setOpen(null); await load();
   }
   async function saveModules(ev: React.FormEvent) {
@@ -145,9 +126,33 @@ export default function AdminApp() {
     const wanted = Object.keys(MODULES).filter((m) => mods.includes(m));
     const r = await post(`/platform/businesses/${open.id}/modules`, { modules: wanted, reason });
     if (!r) return;
-    setNote(`features updated: ${open.name}`); setReason(""); setOpen(null); await load();
+    setNote(`Features updated for ${open.name}`); setReason(""); setOpen(null); await load();
   }
   const openBiz = (b: Biz) => { setOpen(b); setAct(null); setReason(""); setMods(b.modules); setError(""); };
+
+  async function ask(text: string) {
+    const question = text.trim(); if (!question || thinking) return;
+    window.speechSynthesis?.cancel();
+    setChat((c) => [...c, { who: "me", text: question }]); setSay(""); setThinking(true);
+    try {
+      const r = await apiRequest<Reply>("/platform/assistant/ask", { method: "POST", token: SESSION_MARKER, body: { question, lang } });
+      const d = r.data;
+      if (d) {
+        setChat((c) => [...c.map((m) => ({ ...m, pending: undefined })), { who: "ai", text: d.speech, pending: d.pending, strict: d.strict }]);
+        if (speak && "speechSynthesis" in window) { const u = new SpeechSynthesisUtterance(d.speech); u.lang = lang === "sw" ? "sw-KE" : "en-KE"; window.speechSynthesis.speak(u); }
+        if (!d.pending) void load(); // an action may just have run
+      }
+    } catch (e) { setChat((c) => [...c, { who: "ai", text: msg(e) }]); } finally { setThinking(false); }
+  }
+  function listen() {
+    if (listening) { recRef.current?.stop(); return; }
+    const Rec = SpeechRec(); if (!Rec) return;
+    const r = new Rec(); recRef.current = r;
+    r.lang = lang === "sw" ? "sw-KE" : "en-KE"; r.interimResults = false;
+    r.onresult = (e) => { const said = e.results[0]?.[0]?.transcript ?? ""; if (said) void ask(said); };
+    r.onend = () => setListening(false); r.onerror = () => setListening(false);
+    setListening(true); window.speechSynthesis?.cancel(); r.start();
+  }
 
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -158,189 +163,181 @@ export default function AdminApp() {
   const suspended = all.filter((b) => status(b) === "suspended");
   const DAY = 86400000;
   const dormant = all.filter((b) => status(b) === "active" && (b.lastSaleAt ? Date.now() - new Date(b.lastSaleAt).getTime() > 14 * DAY : Date.now() - new Date(b.createdAt).getTime() > 7 * DAY));
-  const top = [...all].sort((a, b) => Number(b.sales30dTotal) - Number(a.sales30dTotal)).filter((b) => Number(b.sales30dTotal) > 0).slice(0, 6);
+  const top = [...all].sort((a, b) => Number(b.sales30dTotal) - Number(a.sales30dTotal)).filter((b) => Number(b.sales30dTotal) > 0).slice(0, 5);
   const topMax = Math.max(1, ...top.map((b) => Number(b.sales30dTotal)));
   const counts = { all: all.length, pending: pending.length, active: all.filter((b) => status(b) === "active").length, suspended: suspended.length };
   const sales30 = all.reduce((n, b) => n + Number(b.sales30dTotal || 0), 0);
   const nameOf = (id: string | null) => all.find((b) => b.id === id)?.name ?? "";
-  const led = (b: Biz) => (status(b) === "active" ? "ok" : status(b) === "pending" ? "warn" : "bad");
-
-  function run(line: string) {
-    const [c = "", ...args] = line.trim().split(/\s+/); const arg = args.join(" ").toLowerCase();
-    const add = (...l: { t: string; c?: string }[]) => setOut((o) => [...o, { t: `$ ${line.trim()}`, c: "cmd" }, ...l].slice(-200));
-    if (!c) return;
-    switch (c.toLowerCase()) {
-      case "help": return add({ t: "status          health and totals" }, { t: "ls [filter]     tenants: all|pending|active|suspended" }, { t: "top             sales_30d ranking" }, { t: "audit [n]       last n audit events" }, { t: "open <name>     inspect a tenant (actions inside)" }, { t: "whoami          current operator" }, { t: "clear           clear screen" }, { t: "logout          end session" });
-      case "status": return add({ t: `api    ${probe ? `${probe.ms}ms` : "?"}  db ${probe ? (probe.db ? "ok" : "DOWN") : "?"}`, c: probe?.db ? "ok" : "bad" }, { t: `tenants ${all.length}  active ${counts.active}  waiting ${counts.pending}  suspended ${counts.suspended}` }, { t: `sales_30d ${kes(sales30)}` });
-      case "ls": {
-        const f = arg ? (["pending", "active", "suspended"].find((x) => x.startsWith(arg)) ?? "all") : "all";
-        const rows = all.filter((b) => f === "all" || status(b) === f);
-        return add(...(rows.length ? rows.map((b) => ({ t: `${pad(b.name, 20)} ${pad(status(b), 9)} ${kes(b.sales30dTotal)}`, c: led(b) })) : [{ t: "no rows", c: "dim" }]));
-      }
-      case "top": return add(...(top.length ? top.map((b) => ({ t: `${pad(b.name, 14)} ${bar(Number(b.sales30dTotal) / topMax, 12)} ${kes(b.sales30dTotal)}` })) : [{ t: "no sales in the last 30 days", c: "dim" }]));
-      case "audit": { const n = Math.min(30, Math.max(1, Number(args[0]) || 8)); return add(...(audit.length ? audit.slice(0, n).map((a) => ({ t: `${hhmm(a.createdAt)} ${a.action.replace(/[._]/g, " ")} ${nameOf(a.businessId)} (${a.adminName})` })) : [{ t: "no events", c: "dim" }])); }
-      case "open": {
-        const m = all.filter((b) => b.name.toLowerCase().includes(arg));
-        if (!arg) return add({ t: "usage: open <name>", c: "warn" });
-        if (m.length === 1) { add({ t: `opening ${m[0]!.name}`, c: "ok" }); return openBiz(m[0]!); }
-        return add(...(m.length ? [{ t: "be more specific:", c: "warn" }, ...m.map((b) => ({ t: `  ${b.name}` }))] : [{ t: "no tenant matches", c: "bad" }]));
-      }
-      case "whoami": return add({ t: admin ? `${admin.toLowerCase()}@nexalink` : "unknown" });
-      case "clear": return setOut([]);
-      case "logout": void signOut(); return;
-      default: return add({ t: `${c}: command not found. try help`, c: "bad" });
-    }
-  }
+  const tone = (b: Biz) => (status(b) === "active" ? "ok" : status(b) === "pending" ? "warn" : "bad");
+  const attention = pending.length + suspended.length + dormant.length;
+  const hello = new Date().getHours() < 12 ? "Good morning" : new Date().getHours() < 17 ? "Good afternoon" : "Good evening";
+  const prompts = ["How is the platform doing?", "Any businesses waiting for approval?", "Revenue this month", "Open support tickets"];
 
   if (!token) {
     return (
-      <main className="pa pa-login">
-        <MatrixRain />
-        <div className="pa-term">
-          <pre className="pa-boot">{BOOT.slice(0, boot).map((l, i) => <span key={i} className={l.startsWith("[ ok ]") ? "ok" : ""}>{l}{"\n"}</span>)}</pre>
-          {boot >= BOOT.length && (
-            <form onSubmit={signIn} className="pa-form">
-              <label><span>login:</span><input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} autoComplete="username" autoCapitalize="none" spellCheck={false} required /></label>
-              <label><span>password:</span><input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} autoComplete="current-password" required /></label>
-              <label><span>totp:</span><input className="pa-code" inputMode="numeric" maxLength={6} value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.replace(/\D/g, "") })} autoComplete="one-time-code" required /></label>
-              {error && <p className="pa-error" role="alert">! {error}</p>}
-              <button className="pa-btn pa-btn-primary" disabled={busy}>{busy ? "authenticating…" : "[ authenticate ]"}</button>
-              <p className="pa-foot">restricted system. all actions are logged.</p>
-            </form>)}
-        </div>
+      <main className="nl nl-login">
+        <div className="nl-glow" aria-hidden="true" />
+        <form onSubmit={signIn} className="nl-card nl-signin">
+          <img className="nl-logo" src="/admin-192.png" alt="" width={64} height={64} />
+          <h1>NexaLink</h1>
+          <p className="nl-sub">Platform owner sign-in</p>
+          <label>Email<input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} autoComplete="username" autoCapitalize="none" spellCheck={false} required /></label>
+          <label>Password<input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} autoComplete="current-password" required /></label>
+          <label>Authenticator code<input className="nl-code" inputMode="numeric" maxLength={6} value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.replace(/\D/g, "") })} autoComplete="one-time-code" required /></label>
+          {error && <p className="nl-error" role="alert">{error}</p>}
+          <button className="nl-btn nl-primary" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
+          <small className="nl-foot">Every action is recorded in the audit log.</small>
+        </form>
       </main>
     );
   }
 
   return (
-    <div className="pa pa-shell">
-      <header className="pa-top">
-        <div className="pa-brand"><span>{admin ? admin.toLowerCase() : "root"}@nexalink</span><span className="pa-path">:~$</span><i className="pa-cursor" /></div>
-        <div className="pa-top-actions">
-          <button className="pa-icon" onClick={() => void load()} aria-label="Refresh"><RefreshCw size={16} /></button>
-          <button className="pa-icon" onClick={() => void signOut()} aria-label="Sign out"><LogOut size={16} /></button>
+    <div className="nl nl-shell">
+      <header className="nl-top">
+        <div><small className="nl-sub">{hello}{admin ? `, ${admin}` : ""}</small><h1>NexaLink</h1></div>
+        <div className="nl-top-actions">
+          <span className={`nl-dot ${online === null ? "" : online ? "ok" : "bad"}`} title={online ? "System online" : "System offline"} />
+          <button className="nl-icon" onClick={() => void load()} aria-label="Refresh"><RefreshCw size={17} /></button>
+          <button className="nl-icon" onClick={() => void signOut()} aria-label="Sign out"><LogOut size={17} /></button>
         </div>
       </header>
-      <div className="pa-status" role="status">
-        <span className={`pa-led ${!probe ? "wait" : probe.db ? (probe.ms > 2500 ? "warn" : "ok") : "bad"}`} />
-        <span>{!probe ? "probing" : probe.db ? (probe.ms > 2500 ? "slow" : "nominal") : "DB DOWN"}</span>
-        <span className="pa-sep">|</span><span>api {probe ? `${probe.ms}ms` : "-"}</span>
-        <span className="pa-sep">|</span><span>db {probe ? (probe.db ? "ok" : "down") : "-"}</span>
-        <span className="pa-fill" /><span>{(probe?.at ?? new Date()).toLocaleTimeString("en-KE", { hour: "2-digit", minute: "2-digit", hour12: false })}</span>
-      </div>
 
-      <div className={tab === "console" ? "pa-body pa-console" : "pa-body"}>
-        {error && <p className="pa-error pa-banner" role="alert">! {error}</p>}
-        {note && <p className="pa-note" role="status" onClick={() => setNote("")}>{note}</p>}
+      <div className={tab === "console" ? "nl-body nl-console" : tab === "ai" ? "nl-body nl-chatbody" : "nl-body"}>
+        {error && <p className="nl-error nl-banner" role="alert">{error}</p>}
+        {note && <p className="nl-note" role="status" onClick={() => setNote("")}>{note}</p>}
 
         {tab === "home" && (<>
-          <fieldset className="pa-box"><legend>sales_30d</legend><strong className="pa-big">{kes(sales30)}</strong><small>all tenants, last 30 days</small></fieldset>
-          <div className="pa-grid">
-            <button className="pa-box pa-cell" onClick={() => { setFilter("all"); setTab("businesses"); }}><legend>tenants</legend><strong>{all.length}</strong></button>
-            <button className="pa-box pa-cell" onClick={() => { setFilter("active"); setTab("businesses"); }}><legend>active_30d</legend><strong>{data?.totals.activeLast30Days ?? 0}<small>/{all.length}</small></strong></button>
-            <div className="pa-box pa-cell"><span className="pa-k">users</span><strong>{data?.totals.users ?? 0}</strong></div>
-            <button className="pa-box pa-cell" onClick={() => { setFilter("pending"); setTab("businesses"); }}><legend>waiting</legend><strong className={pending.length ? "warn" : ""}>{pending.length}</strong></button>
+          <section className="nl-hero">
+            <small>Sales across all businesses, last 30 days</small>
+            <strong>{kes(sales30)}</strong>
+            <div className="nl-hero-row"><span>{all.length} businesses</span><span>{data?.totals.users ?? 0} users</span><span>{data?.totals.activeLast30Days ?? 0} active</span></div>
+          </section>
+          <div className="nl-stats">
+            <button className="nl-card nl-stat" onClick={() => { setFilter("pending"); setTab("businesses"); }}><small>Waiting for approval</small><strong className={pending.length ? "warn" : ""}>{pending.length}</strong></button>
+            <button className="nl-card nl-stat" onClick={() => { setFilter("suspended"); setTab("businesses"); }}><small>Suspended</small><strong className={suspended.length ? "bad" : ""}>{suspended.length}</strong></button>
           </div>
+          <button className="nl-ask" onClick={() => setTab("ai")}><Sparkles size={18} /><span>Ask the assistant about anything on the platform</span><ChevronRight size={16} /></button>
 
-          <fieldset className="pa-box"><legend>attention [{pending.length + suspended.length + dormant.length}]</legend>
-            {pending.length + suspended.length + dormant.length === 0 ? <p className="pa-empty">queue empty. nothing needs you.</p> : (<>
-              {pending.map((b) => <button key={b.id} className="pa-q" onClick={() => openBiz(b)}><span className="pa-led warn" /><span><strong>{b.name}</strong><small>approval pending, registered {ago(b.createdAt)}</small></span><ChevronRight size={15} /></button>)}
-              {suspended.map((b) => <button key={b.id} className="pa-q" onClick={() => openBiz(b)}><span className="pa-led bad" /><span><strong>{b.name}</strong><small>suspended</small></span><ChevronRight size={15} /></button>)}
-              {dormant.map((b) => <button key={b.id} className="pa-q" onClick={() => openBiz(b)}><span className="pa-led idle" /><span><strong>{b.name}</strong><small>{b.lastSaleAt ? `no sale since ${ago(b.lastSaleAt)}` : "no sales recorded"}</small></span><ChevronRight size={15} /></button>)}
+          <section className="nl-card"><h2>Needs your attention</h2>
+            {attention === 0 ? <p className="nl-empty">All clear. Nothing needs you right now.</p> : (<>
+              {pending.map((b) => <button key={b.id} className="nl-row" onClick={() => openBiz(b)}><i className="nl-dot warn" /><span><strong>{b.name}</strong><small>Waiting for approval, registered {ago(b.createdAt)}</small></span><ChevronRight size={16} /></button>)}
+              {suspended.map((b) => <button key={b.id} className="nl-row" onClick={() => openBiz(b)}><i className="nl-dot bad" /><span><strong>{b.name}</strong><small>Suspended</small></span><ChevronRight size={16} /></button>)}
+              {dormant.map((b) => <button key={b.id} className="nl-row" onClick={() => openBiz(b)}><i className="nl-dot" /><span><strong>{b.name}</strong><small>{b.lastSaleAt ? `No sale since ${ago(b.lastSaleAt)}` : "No sales recorded yet"}</small></span><ChevronRight size={16} /></button>)}
             </>)}
-          </fieldset>
+          </section>
 
           {top.length > 0 && (
-            <fieldset className="pa-box"><legend>top by sales_30d</legend>
+            <section className="nl-card"><h2>Top businesses, last 30 days</h2>
               {top.map((b) => (
-                <button key={b.id} className="pa-ascii" onClick={() => openBiz(b)}>
-                  <span>{pad(b.name, 13)}</span><span className="pa-blocks">{bar(Number(b.sales30dTotal) / topMax, 10)}</span><span className="pa-val">{kes(b.sales30dTotal)}</span>
+                <button key={b.id} className="nl-bar" onClick={() => openBiz(b)}>
+                  <span className="nl-bar-top"><strong>{b.name}</strong><b>{kes(b.sales30dTotal)}</b></span>
+                  <span className="nl-track"><i style={{ width: `${Math.max(4, (Number(b.sales30dTotal) / topMax) * 100)}%` }} /></span>
                 </button>))}
-            </fieldset>)}
+            </section>)}
 
-          <fieldset className="pa-box"><legend>tail -f audit</legend>
-            {audit.length === 0 ? <p className="pa-empty">no events yet.</p> : audit.slice(0, 6).map((a) => (
-              <p key={a.id} className="pa-line"><time>{hhmm(a.createdAt)}</time> {a.action.replace(/[._]/g, " ")} <small>{nameOf(a.businessId) || "platform"}</small></p>))}
-          </fieldset>
+          <section className="nl-card"><h2>Recent activity</h2>
+            {audit.length === 0 ? <p className="nl-empty">No activity yet.</p> : audit.slice(0, 5).map((a) => (
+              <p key={a.id} className="nl-line"><time>{hhmm(a.createdAt)}</time> {a.action.replace(/[._]/g, " ")} <small>{nameOf(a.businessId) || "platform"}</small></p>))}
+          </section>
         </>)}
 
         {tab === "businesses" && (<>
-          <label className="pa-prompt"><span>grep&gt;</span><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="name, owner, email" aria-label="Search" autoCapitalize="none" spellCheck={false} /></label>
-          <div className="pa-seg" role="tablist">
-            {(["all", "pending", "active", "suspended"] as const).map((f) => <button key={f} role="tab" aria-selected={filter === f} className={filter === f ? "on" : ""} onClick={() => setFilter(f)}>{f === "pending" ? "waiting" : f}<b>{counts[f]}</b></button>)}
+          <input className="nl-search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, owner or email" aria-label="Search" autoCapitalize="none" spellCheck={false} />
+          <div className="nl-seg" role="tablist">
+            {(["all", "pending", "active", "suspended"] as const).map((f) => <button key={f} role="tab" aria-selected={filter === f} className={filter === f ? "on" : ""} onClick={() => setFilter(f)}>{f === "pending" ? "Waiting" : f[0]!.toUpperCase() + f.slice(1)}<b>{counts[f]}</b></button>)}
           </div>
-          <fieldset className="pa-box pa-flush"><legend>ls tenants [{list.length}]</legend>
-            {list.length === 0 ? <p className="pa-empty">no match.</p> : list.map((b) => (
-              <button key={b.id} className="pa-biz" onClick={() => openBiz(b)}>
-                <span className={`pa-led ${led(b)}`} />
-                <span className="pa-biz-main"><strong>{b.name}</strong><small>{b.ownerName ?? "no owner"} · {b.businessType === b.package ? b.package : `${b.businessType}/${b.package}`}</small></span>
-                <span className="pa-biz-side"><b>{kes(b.sales30dTotal)}</b><small>{ago(b.lastSaleAt)}</small></span>
+          <section className="nl-card nl-flush">
+            {list.length === 0 ? <p className="nl-empty">No business matches.</p> : list.map((b) => (
+              <button key={b.id} className="nl-row" onClick={() => openBiz(b)}>
+                <i className={`nl-dot ${tone(b)}`} />
+                <span><strong>{b.name}</strong><small>{b.ownerName ?? "No owner"} · {b.businessType === b.package ? b.package : `${b.businessType}/${b.package}`}</small></span>
+                <span className="nl-side"><b>{kes(b.sales30dTotal)}</b><small>{ago(b.lastSaleAt)}</small></span>
               </button>))}
-          </fieldset>
+          </section>
+        </>)}
+
+        {tab === "ai" && (<>
+          <div className="nl-chat-head">
+            <div><h2>Assistant</h2><small>Ask for any report, or tell it what to do. It asks you to confirm before it changes anything.</small></div>
+            <div className="nl-chat-tools">
+              <button className="nl-pill" onClick={() => setLang(lang === "en" ? "sw" : "en")} aria-label="Language">{lang === "en" ? "English" : "Kiswahili"}</button>
+              <button className="nl-icon" onClick={() => { setSpeak(!speak); window.speechSynthesis?.cancel(); }} aria-label={speak ? "Mute replies" : "Speak replies"}>{speak ? <Volume2 size={17} /> : <VolumeX size={17} />}</button>
+            </div>
+          </div>
+          <div className="nl-msgs">
+            {chat.length === 0 && (
+              <div className="nl-start"><Sparkles size={26} /><p>What would you like to know?</p>
+                <div className="nl-chips">{prompts.map((p) => <button key={p} onClick={() => void ask(p)}>{p}</button>)}</div></div>)}
+            {chat.map((m, i) => (
+              <div key={i} className={`nl-msg ${m.who}`}>
+                <p>{m.text}</p>
+                {m.pending && i === chat.length - 1 && !thinking && (
+                  <div className="nl-confirm">
+                    <button className="nl-btn nl-primary" onClick={() => void ask(m.strict ? "confirm" : "yes")}>{m.strict ? "Confirm" : "Yes, do it"}</button>
+                    <button className="nl-btn" onClick={() => void ask("no")}>Cancel</button>
+                  </div>)}
+              </div>))}
+            {thinking && <div className="nl-msg ai"><p className="nl-typing"><i /><i /><i /></p></div>}
+            <div ref={endRef} />
+          </div>
+          <form className="nl-compose" onSubmit={(e) => { e.preventDefault(); void ask(say); }}>
+            {canListen && <button type="button" className={listening ? "nl-mic on" : "nl-mic"} onClick={listen} aria-label={listening ? "Stop listening" : "Speak"}><Mic size={20} /></button>}
+            <input value={say} onChange={(e) => setSay(e.target.value)} placeholder={listening ? "Listening…" : "Type a question or command"} aria-label="Message" enterKeyHint="send" />
+            <button className="nl-send" disabled={!say.trim() || thinking} aria-label="Send"><Send size={18} /></button>
+          </form>
         </>)}
 
         {tab === "activity" && (
-          <fieldset className="pa-box pa-flush"><legend>tail audit [{audit.length}]</legend>
-            {audit.length === 0 ? <p className="pa-empty">no events yet.</p> : audit.map((a) => (
-              <div key={a.id} className="pa-log"><time>{new Date(a.createdAt).toLocaleString("en-KE", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: false })}</time><span><strong>{a.action.replace(/[._]/g, " ")}</strong><small>{nameOf(a.businessId) || "platform"} · {a.adminName}</small>{a.reason && <em>&gt; {a.reason}</em>}</span></div>))}
-          </fieldset>)}
+          <section className="nl-card nl-flush"><h2 className="nl-pad">Audit trail</h2>
+            {audit.length === 0 ? <p className="nl-empty">No activity yet.</p> : audit.map((a) => (
+              <div key={a.id} className="nl-log"><time>{new Date(a.createdAt).toLocaleString("en-KE", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: false })}</time><span><strong>{a.action.replace(/[._]/g, " ")}</strong><small>{nameOf(a.businessId) || "Platform"} · {a.adminName}</small>{a.reason && <em>{a.reason}</em>}</span></div>))}
+          </section>)}
 
-        {tab === "shell" && (
-          <div className="pa-shellbox">
-            <div className="pa-out">
-              {out.map((l, i) => <p key={i} className={l.c ?? ""}>{l.t}</p>)}
-              <div ref={endRef} />
-            </div>
-            <div className="pa-chips">{["help", "status", "ls", "top", "audit"].map((c) => <button key={c} onClick={() => run(c)}>{c}</button>)}</div>
-            <form className="pa-prompt" onSubmit={(e) => { e.preventDefault(); run(cmd); setCmd(""); }}>
-              <span>$</span><input value={cmd} onChange={(e) => setCmd(e.target.value)} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="type a command" aria-label="Command" enterKeyHint="send" />
-            </form>
-          </div>)}
-
-        {tab === "console" && <div className="pa-paper"><PlatformAdmin /></div>}
+        {tab === "console" && <div className="nl-paper"><PlatformAdmin /></div>}
       </div>
 
-      <nav className="pa-nav" aria-label="Sections">
-        {([["home", "home", Home], ["businesses", "tenants", Building2], ["activity", "audit", Activity], ["shell", "shell", Terminal], ["console", "web", LayoutGrid]] as const).map(([id, label, Icon]) => (
-          <button key={id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}><Icon size={20} strokeWidth={1.6} /><span>{label}</span></button>))}
+      <nav className="nl-nav" aria-label="Sections">
+        {([["home", "Home", Home], ["businesses", "Businesses", Building2], ["ai", "Assistant", Sparkles], ["activity", "Audit", Activity], ["console", "Console", LayoutGrid]] as const).map(([id, label, Icon]) => (
+          <button key={id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}><Icon size={21} strokeWidth={1.8} /><span>{label}</span></button>))}
       </nav>
 
       {open && (
-        <div className="pa-sheet-wrap" onClick={() => setOpen(null)}>
-          <div className="pa-sheet" role="dialog" aria-label={open.name} onClick={(e) => e.stopPropagation()}>
-            <div className="pa-sheet-head"><div><h2>&gt; {open.name}</h2><small>{open.ownerName ?? "no owner"}{open.ownerEmail ? ` · ${open.ownerEmail}` : ""}</small></div><button className="pa-icon" onClick={() => setOpen(null)} aria-label="Close"><X size={17} /></button></div>
-            <dl className="pa-kv">
-              <div><dt>state</dt><dd><span className={`pa-led ${led(open)}`} /> {STATUS_LABEL[status(open)].toLowerCase()}</dd></div>
-              <div><dt>package</dt><dd>{open.package}</dd></div>
-              <div><dt>sales_30d</dt><dd>{kes(open.sales30dTotal)} <small>({open.sales30dCount})</small></dd></div>
-              <div><dt>sales_all</dt><dd>{kes(open.salesTotal)} <small>({open.salesCount})</small></dd></div>
-              <div><dt>last_sale</dt><dd>{ago(open.lastSaleAt)}</dd></div>
-              <div><dt>users/products</dt><dd>{open.users}/{open.products}</dd></div>
-              <div><dt>registered</dt><dd>{ago(open.createdAt)}</dd></div>
+        <div className="nl-sheet-wrap" onClick={() => setOpen(null)}>
+          <div className="nl-sheet" role="dialog" aria-label={open.name} onClick={(e) => e.stopPropagation()}>
+            <div className="nl-sheet-head"><div><h2>{open.name}</h2><small>{open.ownerName ?? "No owner"}{open.ownerEmail ? ` · ${open.ownerEmail}` : ""}</small></div><button className="nl-icon" onClick={() => setOpen(null)} aria-label="Close"><X size={18} /></button></div>
+            <dl className="nl-kv">
+              <div><dt>Status</dt><dd><i className={`nl-dot ${tone(open)}`} /> {STATUS_LABEL[status(open)]}</dd></div>
+              <div><dt>Package</dt><dd>{open.package}</dd></div>
+              <div><dt>Sales, 30 days</dt><dd>{kes(open.sales30dTotal)} <small>({open.sales30dCount})</small></dd></div>
+              <div><dt>Sales, all time</dt><dd>{kes(open.salesTotal)} <small>({open.salesCount})</small></dd></div>
+              <div><dt>Last sale</dt><dd>{ago(open.lastSaleAt)}</dd></div>
+              <div><dt>Users / products</dt><dd>{open.users} / {open.products}</dd></div>
+              <div><dt>Registered</dt><dd>{ago(open.createdAt)}</dd></div>
             </dl>
-            {error && <p className="pa-error" role="alert">! {error}</p>}
+            {error && <p className="nl-error" role="alert">{error}</p>}
 
             {act ? (
-              <form onSubmit={runAct} className="pa-form">
-                <h3># {ACT_LABEL[act].toLowerCase()}</h3>
-                <textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="reason (written to the audit log)" required rows={3} />
-                <div className="pa-two"><button type="button" className="pa-btn" onClick={() => setAct(null)}>[ back ]</button><button className={`pa-btn ${act === "reject" || act === "suspend" ? "pa-btn-danger" : "pa-btn-primary"}`} disabled={busy}>{busy ? "working…" : `[ confirm ${ACT_LABEL[act].toLowerCase()} ]`}</button></div>
+              <form onSubmit={runAct} className="nl-form">
+                <h3>{ACT_LABEL[act]}</h3>
+                <textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason (saved in the audit log)" required rows={3} />
+                <div className="nl-two"><button type="button" className="nl-btn" onClick={() => setAct(null)}>Back</button><button className={`nl-btn ${act === "reject" || act === "suspend" ? "nl-danger" : "nl-primary"}`} disabled={busy}>{busy ? "Working…" : `Confirm ${ACT_LABEL[act].toLowerCase()}`}</button></div>
               </form>
             ) : (<>
-              <div className="pa-actions">
-                {open.approvalStatus === "pending" && <><button className="pa-btn pa-btn-primary" onClick={() => setAct("approve")}>[ approve ]</button><button className="pa-btn pa-btn-danger" onClick={() => setAct("reject")}>[ reject ]</button></>}
-                {open.approvalStatus === "approved" && (open.isActive ? <button className="pa-btn pa-btn-danger" onClick={() => setAct("suspend")}>[ suspend ]</button> : <button className="pa-btn pa-btn-primary" onClick={() => setAct("reactivate")}>[ reactivate ]</button>)}
-                {open.approvalStatus === "approved" && <button className="pa-btn" onClick={() => setAct("reset-owner")}>[ reset owner password ]</button>}
+              <div className="nl-actions">
+                {open.approvalStatus === "pending" && <><button className="nl-btn nl-primary" onClick={() => setAct("approve")}>Approve</button><button className="nl-btn nl-danger" onClick={() => setAct("reject")}>Reject</button></>}
+                {open.approvalStatus === "approved" && (open.isActive ? <button className="nl-btn nl-danger" onClick={() => setAct("suspend")}>Suspend</button> : <button className="nl-btn nl-primary" onClick={() => setAct("reactivate")}>Reactivate</button>)}
+                {open.approvalStatus === "approved" && <button className="nl-btn" onClick={() => setAct("reset-owner")}>Reset owner password</button>}
               </div>
-              <form onSubmit={saveModules} className="pa-form">
-                <h3># features</h3>
-                <div className="pa-mods">
+              <form onSubmit={saveModules} className="nl-form">
+                <h3>Features</h3>
+                <div className="nl-mods">
                   {Object.entries(MODULES).map(([k, label]) => (
-                    <label key={k} className={mods.includes(k) ? "on" : ""}><input type="checkbox" checked={mods.includes(k)} onChange={(e) => setMods(e.target.checked ? [...mods, k] : mods.filter((m) => m !== k))} /><span>{label}</span></label>))}
+                    <label key={k}><span>{label}</span><input type="checkbox" checked={mods.includes(k)} onChange={(e) => setMods(e.target.checked ? [...mods, k] : mods.filter((m) => m !== k))} /></label>))}
                 </div>
                 {Object.keys(MODULES).filter((m) => mods.includes(m)).join() !== Object.keys(MODULES).filter((m) => open.modules.includes(m)).join() && (<>
-                  <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="reason for the change" required />
-                  <button className="pa-btn pa-btn-primary" disabled={busy}>{busy ? "saving…" : "[ save features ]"}</button>
+                  <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason for the change" required />
+                  <button className="nl-btn nl-primary" disabled={busy}>{busy ? "Saving…" : "Save features"}</button>
                 </>)}
               </form>
             </>)}

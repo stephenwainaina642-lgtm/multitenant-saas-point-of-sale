@@ -14,6 +14,8 @@ import * as licences from "./licences.js";
 import * as syncAdmin from "./sync-admin.js";
 import { platformMailer } from "../auth/password-reset.js";
 import { auditTrail, deleteBusiness, eraseBusiness, restoreBusiness, overview, resetOwnerAccess, setBusinessActive, setBusinessApproval, setBusinessModules, setBusinessPackage } from "./platform.service.js";
+import { platformConverse, resetPlatformConversation } from "./platform-agent.js";
+import { provider } from "../assistant/agent.js";
 import { MODULE_INFO, PACKAGE_INFO } from "../lib/packages.js";
 
 const router = Router();
@@ -135,5 +137,13 @@ router.get("/payments", wrap(async (req, res) => ok(res, await billing.listPayme
 router.post("/payments/:id/approve", wrap(async (req, res) => ok(res, await billing.approvePayment(req.admin!.id, idParam(req), req.body?.reason))));
 router.post("/payments/:id/reject", wrap(async (req, res) => ok(res, await billing.rejectPayment(req.admin!.id, idParam(req), req.body?.reason))));
 router.post("/payments/:id/refund", wrap(async (req, res) => ok(res, await billing.refundPayment(req.admin!.id, idParam(req), req.body?.reason))));
+
+// ---- NexaLink AI assistant: reads every report, changes things only after the admin says yes ----
+router.get("/assistant/status", wrap(async (_req, res) => ok(res, { ai: provider() !== null })));
+router.post("/assistant/ask", wrap(async (req, res) => {
+  const lang = req.body?.lang === "sw" ? "sw" : "en";
+  ok(res, await platformConverse({ adminId: req.admin!.id, adminName: req.admin!.name, lang }, str(req.body?.question)));
+}));
+router.post("/assistant/reset", wrap(async (req, res) => { resetPlatformConversation(req.admin!.id); ok(res, { reset: true }); }));
 
 export default router;

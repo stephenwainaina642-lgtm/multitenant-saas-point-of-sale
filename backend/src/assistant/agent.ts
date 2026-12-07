@@ -44,8 +44,8 @@ const kesL = (n: number, lang: "en" | "sw") => `${Number(n).toLocaleString("en-K
 const L = (lang: "en" | "sw", en: string, sw: string) => (lang === "sw" ? sw : en);
 const qty = (n: number) => Number(n).toLocaleString("en-KE", { maximumFractionDigits: 3 });
 
-type Json = Record<string, unknown>;
-type ToolDef = { name: string; description: string; parameters: Json; act?: boolean; module?: string };
+export type Json = Record<string, unknown>;
+export type ToolDef = { name: string; description: string; parameters: Json; act?: boolean; module?: string };
 const obj = (properties: Json, required: string[] = []): Json => ({ type: "object", properties, required });
 const items = { type: "array", items: obj({ productId: { type: "string", description: "id from find_products" }, quantity: { type: "number" } }, ["productId", "quantity"]) };
 
@@ -191,7 +191,7 @@ async function proposeTransfer(ctx: Ctx, st: State, a: Json) {
 }
 
 // ---------- model providers ----------
-type Msg = { role: "user" | "assistant"; raw?: Json[]; text?: string; calls?: { id: string; name: string; args: Json }[]; results?: { id: string; name: string; result: unknown }[] };
+export type Msg = { role: "user" | "assistant"; raw?: Json[]; text?: string; calls?: { id: string; name: string; args: Json }[]; results?: { id: string; name: string; result: unknown }[] };
 type Reply = { text: string; raw?: Json[]; calls: { id: string; name: string; args: Json }[] };
 
 class ModelError extends Error { constructor(public status: number, m: string) { super(m); } }
@@ -201,7 +201,7 @@ async function post(url: string, headers: Record<string, string>, body: unknown)
   return (await r.json()) as Json;
 }
 
-async function callGemini(system: string, msgs: Msg[], tools: ToolDef[]): Promise<Reply> {
+export async function callGemini(system: string, msgs: Msg[], tools: ToolDef[]): Promise<Reply> {
   const models = [process.env.ASSISTANT_GEMINI_MODEL, "gemini-3.5-flash-lite", "gemini-flash-latest"].filter((m): m is string => Boolean(m));
   let last: unknown;
   for (const model of models) {
@@ -220,7 +220,7 @@ async function geminiOnce(model: string, system: string, msgs: Msg[], tools: Too
   return { text: parts.filter((p) => !p.thought).map((p) => (p.text as string) ?? "").join("").trim(), raw: parts, calls: parts.filter((p) => p.functionCall).map((p, i) => ({ id: `g${i}`, name: (p.functionCall as Json).name as string, args: ((p.functionCall as Json).args as Json) ?? {} })) };
 }
 
-async function callClaude(system: string, msgs: Msg[], tools: ToolDef[]): Promise<Reply> {
+export async function callClaude(system: string, msgs: Msg[], tools: ToolDef[]): Promise<Reply> {
   const model = process.env.ASSISTANT_CLAUDE_MODEL || "claude-haiku-5-5";
   const messages = msgs.map((m) => m.results
     ? { role: "user", content: m.results.map((r) => ({ type: "tool_result", tool_use_id: r.id, content: JSON.stringify(r.result) })) }
