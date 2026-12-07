@@ -29,6 +29,9 @@ function DemoBanner() {
 // The platform owner's screen lives at /#platform; it is not linked from anywhere in the normal app.
 function Root() {
   const [staffToken] = useState(staffTokenFromHash);
+  // On a phone the owner's screen is the NexaLink app, so /#platform hands over to it.
+  const toPhone = window.location.hash.startsWith("#platform") && window.matchMedia?.("(pointer: coarse)").matches === true && Math.min(window.screen.width, window.screen.height) < 700;
+  useEffect(() => { if (toPhone) window.location.replace("/admin.html"); }, [toPhone]);
   // Typing /#platform (or opening a staff link) in a tab that is already open only changes the hash; reload so the right screen shows.
   useEffect(() => {
     const shown = window.location.hash.startsWith("#platform");
@@ -40,6 +43,7 @@ function Root() {
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
+  if (toPhone) return null;
   return (
     <>
       {window.location.hash === "#terms" ? <LegalPage kind="terms" /> : window.location.hash === "#privacy" ? <LegalPage kind="privacy" /> : window.location.hash.startsWith("#platform") ? <PlatformAdmin /> : staffToken ? <StaffInvite token={staffToken} /> : <BusinessApp />}

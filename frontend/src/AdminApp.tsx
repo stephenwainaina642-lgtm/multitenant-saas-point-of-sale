@@ -1,5 +1,7 @@
+import "@fontsource-variable/space-grotesk";
+import "@fontsource-variable/manrope";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CHART, Columns, Donut } from "./PlatformCharts";
+import { Columns, Donut } from "./PlatformCharts";
 import { Activity, Building2, ChevronRight, Home, LayoutGrid, LogOut, Mic, RefreshCw, Send, Sparkles, Volume2, VolumeX, X } from "lucide-react";
 import PlatformAdmin from "./PlatformAdmin";
 import { API_BASE_URL, apiRequest, SESSION_MARKER } from "./api/client";
@@ -173,6 +175,7 @@ export default function AdminApp() {
   const sales30 = all.reduce((n, b) => n + Number(b.sales30dTotal || 0), 0);
   const nameOf = (id: string | null) => all.find((b) => b.id === id)?.name ?? "";
   const tone = (b: Biz) => (status(b) === "active" ? "ok" : status(b) === "pending" ? "warn" : "bad");
+  const pctActive = all.length ? Math.round(((data?.totals.activeLast30Days ?? 0) / all.length) * 100) : 0;
   const attention = pending.length + suspended.length + dormant.length;
   const hello = new Date().getHours() < 12 ? "Good morning" : new Date().getHours() < 17 ? "Good afternoon" : "Good evening";
   const prompts = ["How is the platform doing?", "Any businesses waiting for approval?", "Revenue this month", "Open support tickets"];
@@ -180,9 +183,9 @@ export default function AdminApp() {
   if (!token) {
     return (
       <main className="nl nl-login">
-        <div className="nl-glow" aria-hidden="true" />
+        <div className="nl-space" aria-hidden="true" />
         <form onSubmit={signIn} className="nl-card nl-signin">
-          <img className="nl-logo" src="/admin-192.png" alt="" width={64} height={64} />
+          <div className="nl-orbit" aria-hidden="true"><i /><i /><img src="/admin-192.png" alt="" width={46} height={46} /></div>
           <h1>NexaLink</h1>
           <p className="nl-sub">Platform owner sign-in</p>
           <label>Email<input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} autoComplete="username" autoCapitalize="none" spellCheck={false} required /></label>
@@ -198,6 +201,7 @@ export default function AdminApp() {
 
   return (
     <div className="nl nl-shell">
+      <div className="nl-space" aria-hidden="true" />
       <header className="nl-top">
         <div><small className="nl-sub">{hello}{admin ? `, ${admin}` : ""}</small><h1>NexaLink</h1></div>
         <div className="nl-top-actions">
@@ -213,6 +217,14 @@ export default function AdminApp() {
 
         {tab === "home" && (<>
           <section className="nl-hero">
+            <div className="nl-orb" aria-label={`${pctActive}% of businesses active this month`} role="img">
+              <svg viewBox="0 0 120 120"><defs><linearGradient id="orbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#3df5ff" /><stop offset="1" stopColor="#8b5cff" /></linearGradient></defs>
+                <circle className="o1" cx="60" cy="60" r="56" /><circle className="o2" cx="60" cy="60" r="47" />
+                <circle cx="60" cy="60" r="38" fill="none" stroke="rgba(120,170,255,.16)" strokeWidth="6" />
+                <circle cx="60" cy="60" r="38" fill="none" stroke="url(#orbg)" strokeWidth="6" strokeLinecap="round" strokeDasharray={`${(pctActive / 100) * 238.76} 238.76`} transform="rotate(-90 60 60)" />
+              </svg>
+              <span><b>{pctActive}%</b><small>active</small></span>
+            </div>
             <small>Sales across all businesses, last 30 days</small>
             <strong>{kes(sales30)}</strong>
             <div className="nl-hero-row"><span>{all.length} businesses</span><span>{data?.totals.users ?? 0} users</span><span>{data?.totals.activeLast30Days ?? 0} active</span></div>
@@ -224,7 +236,7 @@ export default function AdminApp() {
           <button className="nl-ask" onClick={() => setTab("ai")}><Sparkles size={18} /><span>Ask the assistant about anything on the platform</span><ChevronRight size={16} /></button>
 
           <section className="nl-card"><h2>Business status</h2>
-            <Donut centre={all.length} caption="businesses" slices={[{ label: "Active", value: counts.active, color: CHART.mint }, { label: "Waiting for approval", value: counts.pending, color: CHART.gold }, { label: "Suspended", value: counts.suspended, color: CHART.rose }]} />
+            <Donut centre={all.length} caption="businesses" slices={[{ label: "Active", value: counts.active, color: "#3df5ff" }, { label: "Waiting for approval", value: counts.pending, color: "#ffc857" }, { label: "Suspended", value: counts.suspended, color: "#ff5d8f" }]} />
           </section>
           {months.length > 0 && <section className="nl-card"><h2>Money collected, by month</h2><Columns data={months} /></section>}
 
