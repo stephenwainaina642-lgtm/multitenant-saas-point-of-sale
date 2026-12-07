@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Bars, CHART, Columns, Donut } from "./PlatformCharts";
+import { CHART, Columns, Donut } from "./PlatformCharts";
 import { Activity, Building2, ChevronRight, Home, LayoutGrid, LogOut, Mic, RefreshCw, Send, Sparkles, Volume2, VolumeX, X } from "lucide-react";
 import PlatformAdmin from "./PlatformAdmin";
 import { API_BASE_URL, apiRequest, SESSION_MARKER } from "./api/client";
