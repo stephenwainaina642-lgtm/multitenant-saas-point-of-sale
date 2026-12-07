@@ -53,8 +53,8 @@ export function verifyTotp(secretBase32: string, code: string, lastUsedStep: num
   return null;
 }
 
-export const otpauthUri = (secret: string, email: string) =>
-  `otpauth://totp/nexaPOS%20Platform:${encodeURIComponent(email)}?secret=${secret}&issuer=${encodeURIComponent("nexaPOS Platform")}&digits=6&period=30`;
+export const otpauthUri = (secret: string, email: string, issuer = "nexaPOS Platform") =>
+  `otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(email)}?secret=${secret}&issuer=${encodeURIComponent(issuer)}&digits=6&period=30`;
 
 // The secret is stored encrypted, with a key derived from JWT_SECRET (rotating JWT_SECRET means re-enrolling 2FA).
 function key(): Buffer {

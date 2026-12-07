@@ -6,6 +6,7 @@ import { requirePublicId } from "../lib/public-id.js";
 import { AppError } from "../lib/errors.js";
 import { purgeBusiness } from "./purge-business.js";
 import { sendResetLinkTo } from "../auth/password-reset.js";
+import { clearTwoFactor } from "../auth/two-factor.js";
 import { encryptSecret, newTotpSecret, otpauthUri } from "./totp.js";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -154,6 +155,7 @@ export async function resetOwnerAccess(adminId: bigint, idText: string, reasonIn
   const b = await business(idText);
   if (!b.owner || !b.owner.isActive) throw new AppError(409, "This business has no active owner account");
   const owner = b.owner;
+  await clearTwoFactor(owner.id); // lost phone and recovery codes: the owner signs in with the password alone and can switch it on again
   let temporaryPassword: string | null = null;
   const emailed = await sendResetLinkTo({ id: owner.id, name: owner.name, email: owner.email });
   if (!emailed) {

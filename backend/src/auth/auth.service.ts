@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import prisma from "../lib/prisma.js";
 import { AppError } from "../lib/errors.js";
 import { signToken } from "../lib/token.js";
+import { checkSecondFactor, twoFactorEnabled } from "./two-factor.js";
 
 // Compared against when the email is unknown, so response time does not reveal
 // whether an account exists.
@@ -21,10 +22,13 @@ type LoginResult = {
   }[];
 };
 
+export type LoginOutcome = LoginResult | { twoFactorRequired: true };
+
 export async function loginUser(
   email: string,
-  password: string
-): Promise<LoginResult> {
+  password: string,
+  code?: unknown
+): Promise<LoginOutcome> {
   const user = await prisma.user.findUnique({
     where: { email: email.trim().toLowerCase() },
     include: {
@@ -45,6 +49,12 @@ export async function loginUser(
 
   if (!user || !user.isActive || !passwordMatches) {
     throw new AppError(401, "Invalid email or password");
+  }
+
+  // The password was right. If this person turned on two-factor, no session is issued until the code is too.
+  if (await twoFactorEnabled(user.id)) {
+    if (typeof code !== "string" || !code.trim()) return { twoFactorRequired: true };
+    if (!(await checkSecondFactor(user.id, code))) throw new AppError(401, "That code is not right or was already used");
   }
 
   const token = signToken(user.id.toString());

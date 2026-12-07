@@ -1,6 +1,6 @@
 import { registrationOpen } from "./registration.js";
 import { Router } from "express";
-import { changePasswordController, confirmPasswordController, loginController, logoutController } from "./auth.controller.js";
+import { changePasswordController, confirmPasswordController, loginController, logoutController, twoFactorDisableController, twoFactorEnableController, twoFactorSetupController, twoFactorStatusController } from "./auth.controller.js";
 import { authenticate } from "./auth.middleware.js";
 import { loadConfig } from "../lib/config.js";
 import { inviteInfo } from "../platform/invites.js";
@@ -26,6 +26,10 @@ router.post("/staff-invite/accept", async (req, res, next) => {
 router.post("/logout", logoutController);
 router.post("/change-password", authenticate, changePasswordController);
 router.post("/confirm-password", authenticate, confirmPasswordController);
+router.get("/2fa", authenticate, twoFactorStatusController);
+router.post("/2fa/setup", authenticate, twoFactorSetupController);
+router.post("/2fa/enable", authenticate, twoFactorEnableController);
+router.post("/2fa/disable", authenticate, twoFactorDisableController);
 router.get("/capabilities", capabilitiesController);
 router.post("/forgot-password", forgotPasswordController);
 router.post("/reset-password", resetPasswordController);

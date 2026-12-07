@@ -27,6 +27,7 @@ import PaperPanel from "./PaperPanel";
 import { LegalLinks } from "./legal";
 import IntegrationsWorkspace from "./IntegrationsWorkspace";
 import ChangePasswordPanel from "./ChangePasswordPanel";
+import TwoFactorPanel from "./TwoFactorPanel";
 import OfflineSigninPanel from "./OfflineSigninPanel";
 import { SubscriptionBanner, SubscriptionPanel } from "./SubscriptionNotice";
 import { SupportPanel } from "./SupportPanel";
@@ -417,6 +418,7 @@ function App() {
             <div className="settings-workspace">
               <PaperPanel />
               <ChangePasswordPanel />
+              <TwoFactorPanel />
               <OfflineSigninPanel />
               {isBusinessOwner() && hasModule("assistant") && <VoiceAssistantPanel />}
               <p style={{ fontSize: 13 }}><LegalLinks />.</p>
@@ -431,6 +433,7 @@ function App() {
               <LocalRecoveryPanel />
               <SupportPanel />
               <ChangePasswordPanel />
+              <TwoFactorPanel />
               <OfflineSigninPanel />
               {isBusinessOwner() && hasModule("assistant") && <VoiceAssistantPanel />}
               <p style={{ fontSize: 13, padding: "0 4px 24px" }}><LegalLinks />.</p>

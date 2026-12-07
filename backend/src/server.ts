@@ -95,6 +95,7 @@ app.use("/api/auth/change-password", loginLimiter(config)); // stops guessing th
 app.use("/api/auth/confirm-password", loginLimiter(config)); // same, for the check done before setting an offline PIN
 app.use("/api/auth/forgot-password", loginLimiter(config)); // stops mail-bombing an address
 app.use("/api/auth/reset-password", loginLimiter(config)); // stops guessing reset tokens
+app.use("/api/auth/2fa", loginLimiter(config)); // stops guessing the password or code when turning two-factor on or off
 app.use("/api/local-licence", loginLimiter(config)); // stops guessing at the licence endpoint
 app.use("/api/local-recovery", loginLimiter(config));
 app.use("/api/platform/login", loginLimiter(config)); // password + authenticator code guessing

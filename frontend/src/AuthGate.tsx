@@ -68,6 +68,8 @@ export default function AuthGate({ onAuthenticated }: Props) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [needCode, setNeedCode] = useState(false);
+  const [twoFactorCode, setTwoFactorCode] = useState("");
   const [businessName, setBusinessName] = useState("");
   const [businessType, setBusinessType] = useState("retail");
   const [businesses, setBusinesses] = useState<Business[]>([]);
@@ -177,12 +179,18 @@ export default function AuthGate({ onAuthenticated }: Props) {
         if (result.recoveryCode) { setPendingRecovery({ code: result.recoveryCode, next: proceed }); return; }
         await proceed();
       } else {
-        const response = await apiRequest<AuthResult>("/auth/login", {
+        const response = await apiRequest<AuthResult & { twoFactorRequired?: boolean }>("/auth/login", {
           method: "POST",
-          body: { email, password },
+          body: { email, password, ...(needCode && twoFactorCode.trim() && { code: twoFactorCode.trim() }) },
         });
 
+        if (response.data?.twoFactorRequired) {
+          setNeedCode(true);
+          setMessage("Enter the 6-digit code from your authenticator app (or one of your recovery codes).");
+          return;
+        }
         const result = response.data!;
+        setNeedCode(false); setTwoFactorCode("");
         sessionStorage.setItem("pos_pending_user", result.user.name);
         sessionStorage.setItem("pos_user_id", result.user.id);
         resetLockoutFor(result.user.id); // the password proves who it is, so wrong-PIN counts start again
@@ -282,6 +290,13 @@ export default function AuthGate({ onAuthenticated }: Props) {
 
           <label className="auth-label" htmlFor="password">Password</label>
           <PasswordInput id="password" className="auth-input" value={password} onChange={(event) => setPassword(event.target.value)} placeholder={mode === "register" ? "At least 8 characters" : "Enter your password"} autoComplete={mode === "login" ? "current-password" : "new-password"} minLength={mode === "register" ? 8 : undefined} required />
+
+          {mode === "login" && needCode && (
+            <>
+              <label className="auth-label" htmlFor="two-factor-code">Authenticator code</label>
+              <input id="two-factor-code" className="auth-input" inputMode="text" autoComplete="one-time-code" autoFocus maxLength={12} value={twoFactorCode} onChange={(event) => setTwoFactorCode(event.target.value)} placeholder="6 digits, or a recovery code" required />
+            </>
+          )}
 
           {mode === "register" && joinToken && offer && (
             <div role="note" style={{ margin: "4px 0 10px", padding: "10px 12px", border: "1px solid #cfe3d7", borderRadius: 10, background: "#f4f8f5", fontSize: 13, lineHeight: 1.5 }}>
