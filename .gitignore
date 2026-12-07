@@ -27,3 +27,11 @@ dist/
 
 # written by a running shop server (first-start date); never commit
 backend/licence/
+
+# editor/AI tool folders
+.claude/
+.windsurf/
+.agents/
+backend/.claude/
+backend/.windsurf/
+backend/.agents/
