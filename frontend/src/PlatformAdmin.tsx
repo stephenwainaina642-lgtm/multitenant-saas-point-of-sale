@@ -1,6 +1,7 @@
 import PasswordInput from "./PasswordInput";
 import "./platform-admin.css";
-import { Building2, LayoutDashboard, CreditCard, FileText, KeyRound, Layers, Mail, ScrollText, Trash2, TrendingUp, Wrench, Zap, type LucideIcon } from "lucide-react";
+import PlatformAssistant from "./PlatformAssistant";
+import { Building2, LayoutDashboard, Sparkles, CreditCard, FileText, KeyRound, Layers, Mail, ScrollText, Trash2, TrendingUp, Wrench, Zap, type LucideIcon } from "lucide-react";
 import { AreaChart, Bars, CHART, CountUp, Donut } from "./PlatformCharts";
 import { useCallback, useEffect, useState } from "react";
 import { apiRequest, SESSION_MARKER } from "./api/client";
@@ -48,9 +49,9 @@ const primary: React.CSSProperties = { padding: "10px 14px", border: 0, borderRa
 const small: React.CSSProperties = { padding: "5px 9px", border: "1px solid #cfd9d2", borderRadius: 6, background: "#fff", cursor: "pointer", fontSize: 12 };
 
 const needsName = (k?: string) => k === "erase";
-type TabId = "overview" | "businesses" | "plans" | "payments" | "revenue" | "operations" | "licences" | "automation" | "deleted" | "invites" | "quotes" | "audit";
+type TabId = "overview" | "assistant" | "businesses" | "plans" | "payments" | "revenue" | "operations" | "licences" | "automation" | "deleted" | "invites" | "quotes" | "audit";
 const NAV: { group: string; items: [TabId, string, LucideIcon][] }[] = [
-  { group: "Overview", items: [["overview", "Overview", LayoutDashboard]] },
+  { group: "Overview", items: [["overview", "Overview", LayoutDashboard], ["assistant", "Assistant", Sparkles]] },
   { group: "Customers", items: [["businesses", "Businesses", Building2], ["invites", "Invitations", Mail], ["quotes", "Quotations", FileText]] },
   { group: "Money", items: [["plans", "Plans", Layers], ["payments", "Payments", CreditCard], ["revenue", "Revenue", TrendingUp]] },
   { group: "Operations", items: [["operations", "Support and jobs", Wrench], ["licences", "Licences", KeyRound], ["automation", "Automation", Zap]] },
@@ -58,6 +59,7 @@ const NAV: { group: string; items: [TabId, string, LucideIcon][] }[] = [
 ];
 const TAB_META: Record<TabId, { title: string; about: string }> = {
   overview: { title: "Overview", about: "" },
+  assistant: { title: "Assistant", about: "Ask for any report or give a command, by typing or speaking. It confirms with you before changing anything." },
   businesses: { title: "Businesses", about: "Every shop, hotel and pharmacy on the platform: approve, suspend, change features." },
   invites: { title: "Invitations", about: "Invite a new business and set its package, plan and price up front." },
   quotes: { title: "Quotations", about: "Quotes for installation and training, from draft to accepted." },
@@ -226,6 +228,7 @@ export default function PlatformAdmin() {
               <p className="pa-hero-hi">{hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"}{admin ? `, ${admin}` : ""}</p>
               <p className="pa-hero-label">Sales processed across every business, last 30 days</p>
               <strong className="pa-hero-n"><CountUp value={sales30} format={(n) => kes(n)} /></strong>
+              <button className="pa-hero-ask" onClick={() => setTab("assistant")}><Sparkles size={16} /> Ask the assistant</button>
               <div className="pa-hero-row">
                 <span><b>{data?.totals.businesses ?? 0}</b> businesses</span>
                 <span><b>{data?.totals.activeLast30Days ?? 0}</b> active this month</span>
@@ -235,7 +238,7 @@ export default function PlatformAdmin() {
             <div className="pa-hero-chart"><p>Money collected, by month</p><AreaChart data={months} /></div>
           </section>
           <section className="pa-kpis">
-            {([["Monthly recurring revenue", rev ? kes(rev.summary.mrr) : "–", ""], ["Paying customers", rev?.summary.payingCustomers ?? "–", ""], ["Waiting for approval", st.pending, st.pending ? "gold" : ""], ["Payments to review", rev?.summary.pendingCount ?? "–", rev?.summary.pendingCount ? "gold" : ""], ["Suspended", st.suspended, st.suspended ? "rose" : ""]] as const).map(([l, v, tone]) => (
+            {([["Monthly recurring revenue", rev?.summary ? kes(rev.summary.mrr) : "–", ""], ["Paying customers", rev?.summary?.payingCustomers ?? "–", ""], ["Waiting for approval", st.pending, st.pending ? "gold" : ""], ["Payments to review", rev?.summary?.pendingCount ?? "–", rev?.summary?.pendingCount ? "gold" : ""], ["Suspended", st.suspended, st.suspended ? "rose" : ""]] as const).map(([l, v, tone]) => (
               <div key={l} className={`pa-kpi ${tone}`}><span>{l}</span><strong>{v}</strong></div>
             ))}
           </section>
@@ -258,7 +261,7 @@ export default function PlatformAdmin() {
           <select aria-label="Filter by package" style={{ ...input, width: "auto" }} value={pkgFilter} onChange={(e) => setPkgFilter(e.target.value as "all" | "retail" | "hotel")}><option value="all">All packages</option><option value="retail">Retail only</option><option value="hotel">Hotel only</option></select>
         </div>)}
 
-      {tab === "overview" ? null : tab === "businesses" ? (
+      {tab === "overview" ? null : tab === "assistant" ? <PlatformAssistant token={token} onAction={() => void load(token)} /> : tab === "businesses" ? (
         <div style={{ ...card, padding: 0, overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
             <thead><tr style={{ textAlign: "left", background: "#f4f8f5" }}>{["Business", "Owner", "Usage", "Sales", "Package", "Status", "Actions"].map((h) => <th key={h} style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>{h}</th>)}</tr></thead>
