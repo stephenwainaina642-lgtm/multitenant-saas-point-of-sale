@@ -10,6 +10,9 @@ import PointOfSaleWorkspace from "./PointOfSaleWorkspace";
 import SalesWorkspace from "./SalesWorkspace";
 import CustomersWorkspace from "./CustomersWorkspace";
 import LaybyWorkspace from "./LaybyWorkspace";
+import OffersWorkspace from "./OffersWorkspace";
+import StocktakeWorkspace from "./StocktakeWorkspace";
+import ExpiryWorkspace from "./ExpiryWorkspace";
 import PharmacyWorkspace from "./PharmacyWorkspace";
 import PayrollWorkspace from "./PayrollWorkspace";
 import VoiceAssistantPanel from "./VoiceAssistantPanel";
@@ -37,7 +40,7 @@ import { forgetOfflineUser, removeEntry, syncOfflineSignin } from "./offlineSign
 import EmployeesWorkspace from "./EmployeesWorkspace";
 import { ApiError, apiRequest } from "./api/client";
 import { notify } from "./toast";
-import { AlertTriangle, Bell, Radio, UtensilsCrossed, BedDouble, BarChart3, Banknote, Boxes, Clock, FileSpreadsheet, FileText, LayoutDashboard, Package, Receipt, Settings, ShoppingBag, ShoppingCart, Store, Truck, UserCog, Users, Wallet, ClipboardList, PackageCheck, KeyRound, Pill } from "lucide-react";
+import { AlertTriangle, Bell, Radio, UtensilsCrossed, BedDouble, BarChart3, Banknote, Boxes, Clock, FileSpreadsheet, FileText, LayoutDashboard, Package, Receipt, Settings, ShoppingBag, ShoppingCart, Store, Truck, UserCog, Users, Wallet, ClipboardList, PackageCheck, KeyRound, Pill, Tag, ScanLine, CalendarClock } from "lucide-react";
 import { can, isBusinessOwner, storePermissions } from "./permissions";
 import { hasModule, storeModules } from "./modules";
 import SyncBadge from "./SyncBadge";
@@ -53,6 +56,9 @@ const navigationPermissions: Record<string, string[]> = {
   Inventory: ["inventory.view", "inventory.adjust"],
   Customers: ["customers.view"],
   "Lay-by": ["sales.create"],
+  Offers: ["products.view"],
+  "Stock-take": ["inventory.view"],
+  Expiry: ["inventory.view"],
   Employees: ["employees.manage"],
   Suppliers: ["suppliers.view"],
   Purchases: ["purchases.view"],
@@ -82,6 +88,9 @@ const navigationModules: Record<string, string> = {
   Quotations: "documents",
   Invoices: "documents",
   "Lay-by": "layby",
+  Offers: "supermarket",
+  "Stock-take": "supermarket",
+  Expiry: "supermarket",
   Pharmacy: "pharmacy",
   Payroll: "payroll",
 };
@@ -94,6 +103,9 @@ const navigation = [
   { name: "Rooms", icon: <BedDouble size={18} strokeWidth={1.9} /> },
   { name: "Inventory", icon: <Boxes size={18} strokeWidth={1.9} /> },
   { name: "Lay-by", icon: <PackageCheck size={18} strokeWidth={1.9} /> },
+  { name: "Offers", icon: <Tag size={18} strokeWidth={1.9} /> },
+  { name: "Stock-take", icon: <ScanLine size={18} strokeWidth={1.9} /> },
+  { name: "Expiry", icon: <CalendarClock size={18} strokeWidth={1.9} /> },
   { name: "Pharmacy", icon: <Pill size={18} strokeWidth={1.9} /> },
   { name: "Customers", icon: <Users size={18} strokeWidth={1.9} /> },
   { name: "Employees", icon: <UserCog size={18} strokeWidth={1.9} /> },
@@ -384,6 +396,12 @@ function App() {
             <SalesWorkspace />
           ) : activePage === "Lay-by" ? (
             <LaybyWorkspace />
+          ) : activePage === "Offers" ? (
+            <OffersWorkspace />
+          ) : activePage === "Stock-take" ? (
+            <StocktakeWorkspace />
+          ) : activePage === "Expiry" ? (
+            <ExpiryWorkspace />
           ) : activePage === "Pharmacy" ? (
             <PharmacyWorkspace />
           ) : activePage === "Payroll" ? (

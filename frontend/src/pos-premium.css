@@ -116,3 +116,5 @@
 .pos-premium .pos-parked-row { display: flex; align-items: center; gap: 8px; }
 .pos-premium .pos-parked-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pos-premium .pos-parked-row button { display: inline-flex; align-items: center; gap: 4px; border: 1px solid #d9c27a; background: #fff; border-radius: 999px; padding: 4px 10px; font-weight: 700; font-size: 12.5px; cursor: pointer; }
+.pos-premium .pos-offer-tag { display: inline-block; margin-top: 2px; padding: 2px 8px; border-radius: 999px; background: #fff3d6; color: #8a5a00; font-size: 11.5px; font-weight: 700; }
+.pos-premium .pos-pack-btn { display: block; width: 100%; margin-top: 4px; padding: 6px 8px; border: 1px dashed #176b4d; border-radius: 10px; background: #f1f8f4; color: #176b4d; font-size: 12.5px; font-weight: 700; cursor: pointer; }

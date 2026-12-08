@@ -15,6 +15,7 @@ import PesapalCheckoutPanel, { type PesapalRequest } from "./integrations/Pesapa
 import MpesaStkPanel, { type StkMode, type StkRequest } from "./integrations/MpesaStkPanel";
 import "./integrations/integrations.css";
 import { newId } from "./newId";
+import { applyOffers, packOffers, type Offer, type Pack } from "./promotions";
 import "./pos-premium.css";
 import BarcodeScanner, { type ScanFeedback } from "./BarcodeScanner";
 import { DispensingForm, emptyDispensing, loadRxProducts } from "./PharmacyWorkspace";
@@ -59,6 +60,9 @@ export default function PointOfSaleWorkspace() {
   const [customerBusy, setCustomerBusy] = useState(false);
   const [products, setProducts] = useState<Product[]>([]);
   const [cart, setCart] = useState<CartItem[]>([]);
+  // Offers running today (multi-buy, price breaks). A copy is kept on this device so they still apply offline.
+  const [packs, setPacks] = useState<Pack[]>(() => { if (!hasModule("supermarket")) return []; try { return JSON.parse(localStorage.getItem(`pos_packs_${sessionStorage.getItem("pos_business_id") ?? ""}`) ?? "[]") as Pack[]; } catch { return []; } });
+  const [offers, setOffers] = useState<Offer[]>(() => { if (!hasModule("supermarket")) return []; try { return JSON.parse(localStorage.getItem(`pos_offers_${sessionStorage.getItem("pos_business_id") ?? ""}`) ?? "[]") as Offer[]; } catch { return []; } });
   const parkKey = `pos_parked_${sessionStorage.getItem("pos_business_id") ?? ""}`;
   const [parked, setParked] = useState<ParkedSale[]>(() => { try { return JSON.parse(localStorage.getItem(parkKey) ?? "[]") as ParkedSale[]; } catch { return []; } });
   const saveParked = (list: ParkedSale[]) => { setParked(list); try { localStorage.setItem(parkKey, JSON.stringify(list)); } catch { /* storage blocked: parked sales last until the page closes */ } };
@@ -155,6 +159,18 @@ export default function PointOfSaleWorkspace() {
       setLoading(false);
     }
   }, [token, businessId]);
+
+  useEffect(() => {
+    const token = sessionStorage.getItem("pos_token"), biz = sessionStorage.getItem("pos_business_id");
+    if (!hasModule("supermarket")) { setOffers([]); setPacks([]); return; }
+    if (!token || !biz || !navigator.onLine) return;
+    apiRequest<Offer[]>("/promotions/active", { token, businessId: biz })
+      .then((r) => { const list = r.data ?? []; setOffers(list); try { localStorage.setItem(`pos_offers_${biz}`, JSON.stringify(list)); } catch { /* storage blocked */ } })
+      .catch(() => { /* keep the copy saved on this device */ });
+    apiRequest<Pack[]>("/packs/active", { token, businessId: biz })
+      .then((r) => { const list = r.data ?? []; setPacks(list); try { localStorage.setItem(`pos_packs_${biz}`, JSON.stringify(list)); } catch { /* storage blocked */ } })
+      .catch(() => { /* keep the copy saved on this device */ });
+  }, []);
 
   useEffect(() => {
     void loadProducts();
@@ -269,7 +285,9 @@ export default function PointOfSaleWorkspace() {
   const manualDiscount = Number(discount);
   // Loyalty points being spent count as extra discount on screen; the server applies the same rule when it saves the sale.
   const pointsToUse = loyalty?.enabled && customerId && online ? Math.max(0, Math.floor(Number(redeemInput) || 0)) : 0;
-  const discountValue = manualDiscount + pointsToUse * (loyalty?.pointValue ?? 0);
+  const lineOffers = useMemo(() => applyOffers(cart, [...offers, ...packOffers(packs)]), [cart, offers, packs]);
+  const offerTotal = Math.round(lineOffers.reduce((s, o) => s + Math.round(o.amount * 100), 0)) / 100;
+  const discountValue = manualDiscount + offerTotal + pointsToUse * (loyalty?.pointValue ?? 0);
   const vatOn = vat?.registered === true;
   // Offline, VAT is worked out here with the same integer maths as the server (see vatMath.ts); online the server's
   // preview is used. The server recalculates when the sale arrives either way.
@@ -361,9 +379,27 @@ export default function PointOfSaleWorkspace() {
   }, [total, amountPaidManuallyEdited, shaOn, shaCover]);
 
   /** A barcode scanner types the code and presses Enter: add that exact product to the cart. */
+  /** Put `units` singles of a product in the cart at once (a carton or dozen). */
+  function addUnits(productId: string, units: number) {
+    const product = products.find((p) => p.id === productId);
+    if (!product) return false;
+    const stock = Number(product.stockQuantity);
+    const have = cart.find((c) => c.product.id === productId)?.quantity ?? 0;
+    if (have + units > stock) { setError(`Only ${stock} ${product.unitOfMeasure} of ${product.name} are available.`); return false; }
+    setCart((current) => current.some((c) => c.product.id === productId)
+      ? current.map((c) => (c.product.id === productId ? { ...c, quantity: round3(c.quantity + units) } : c))
+      : [...current, { product, quantity: round3(units) }]);
+    return true;
+  }
+
   function scanCode(raw: string): ScanFeedback {
     const code = raw.trim().toLowerCase();
     if (!code) return;
+    const pack = packs.find((k) => (k.barcode ?? "").toLowerCase() === code);
+    if (pack) {
+      setProductSearch("");
+      return addUnits(pack.productId, Number(pack.units)) ? { ok: true, text: `Added ${pack.name} of ${pack.productName ?? "product"}` } : { ok: false, text: "Not enough stock for that pack" };
+    }
     const product =
       products.find((item) => (item.barcode ?? "").toLowerCase() === code) ??
       products.find((item) => (item.sku ?? "").toLowerCase() === code);
@@ -566,7 +602,7 @@ export default function PointOfSaleWorkspace() {
     // Save on this device first; the server gets it in the background. Nothing here waits on the network,
     // so the till is free for the next customer straight away, even on a slow or dropped connection.
     const payload = {
-      discount: manualDiscount,
+      discount: Math.round((manualDiscount + offerTotal) * 100) / 100,
       ...(pointsToUse > 0 && { redeemPoints: pointsToUse }),
       ...(layby && { layby: true, ...(laybyDue && { laybyDueDate: laybyDue }) }),
       tax: vatOn ? 0 : taxValue,
@@ -579,7 +615,7 @@ export default function PointOfSaleWorkspace() {
         : stkPaid
         ? { mpesaPaymentRequestId: stkPaid.id }
         : paid > 0 && paymentMethod === "mpesa" && { paymentReference: normalizeMpesaCode(mpesaCode) }),
-      notes: notes.trim(),
+      notes: [notes.trim(), lineOffers.length ? `Offers: ${lineOffers.map((o) => `${o.name} -${o.amount}`).join("; ")}` : ""].filter(Boolean).join(" | "),
       ...((rxLines.length > 0 || sha > 0) && { dispensing: disp }),
       ...(sha > 0 && { shaCover: sha }),
       items: cart.map((item) => ({
@@ -788,6 +824,9 @@ export default function PointOfSaleWorkspace() {
                         <span className="pos-tile-stock">{stock <= 0 ? "Sold out" : stock <= 2 ? `Only ${stock} left` : `${stock} in stock`}</span>
                         <strong className="pos-tile-price">{money(Number(product.sellingPrice))}</strong>
                       </button>
+                      {stock > 0 && packs.filter((k) => k.productId === product.id).map((k) => (
+                        <button key={k.id} type="button" className="pos-pack-btn" onClick={() => addUnits(product.id, Number(k.units))}>+ {k.name} · {money(Number(k.price))}</button>
+                      ))}
                     </li>
                   );
                 })}
@@ -828,6 +867,7 @@ export default function PointOfSaleWorkspace() {
                     <div className="pos-cart-item-info">
                       <strong>{item.product.name}</strong>
                       <span>{money(Number(item.product.sellingPrice))} each</span>
+                      {lineOffers.filter((o) => o.offerId && [...offers, ...packOffers(packs)].find((x) => x.id === o.offerId)?.productId === item.product.id).map((o) => <span className="pos-offer-tag" key={o.offerId}>{o.name} · saves {money(o.amount)}</span>)}
                     </div>
                     {isWeighed(item.product.unitOfMeasure) ? (
                       <label className="pos-weigh">
@@ -852,8 +892,8 @@ export default function PointOfSaleWorkspace() {
 
           <form ref={payRef} id="pos-payment" className="pos-checkout-panel pos-payment-panel" onSubmit={completeSale}>
             <div className="pos-grand-total"><span>Total to pay</span><strong>{money(total)}</strong></div>
-            {(Number(discount) > 0 || taxValue > 0) && (
-              <p className="pos-subline">Items {money(subtotal)}{Number(discount) > 0 ? ` · Discount ${money(Number(discount))}` : ""}{taxValue > 0 ? ` · ${vatOn ? "VAT" : "Tax"} ${money(taxValue)}` : ""}</p>
+            {(Number(discount) > 0 || offerTotal > 0 || taxValue > 0) && (
+              <p className="pos-subline">Items {money(subtotal)}{offerTotal > 0 ? ` · Offers -${money(offerTotal)}` : ""}{Number(discount) > 0 ? ` · Discount ${money(Number(discount))}` : ""}{taxValue > 0 ? ` · ${vatOn ? "VAT" : "Tax"} ${money(taxValue)}` : ""}</p>
             )}
 
             <div className="pos-methods" role="radiogroup" aria-label="How is the customer paying?">
@@ -931,10 +971,10 @@ export default function PointOfSaleWorkspace() {
                       <label className="inventory-field">
                         Use points
                         <input type="number" inputMode="numeric" min="0" step="1"
-                          max={Math.min(customerPoints, Math.max(0, Math.floor((subtotal - manualDiscount) / loyalty.pointValue)))}
+                          max={Math.min(customerPoints, Math.max(0, Math.floor((subtotal - manualDiscount - offerTotal) / loyalty.pointValue)))}
                           value={redeemInput}
                           onChange={(event) => {
-                            const cap = Math.min(customerPoints, Math.max(0, Math.floor((subtotal - manualDiscount) / loyalty.pointValue)));
+                            const cap = Math.min(customerPoints, Math.max(0, Math.floor((subtotal - manualDiscount - offerTotal) / loyalty.pointValue)));
                             const n = Math.floor(Number(event.target.value) || 0);
                             setRedeemInput(event.target.value === "" ? "" : String(Math.min(Math.max(n, 0), cap)));
                           }} />
