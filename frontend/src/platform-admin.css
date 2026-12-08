@@ -231,3 +231,8 @@ body:has(.pa) { background: #e8f1ec; }
 .pa .pa-pend-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .pa .pa-pend-row > div { flex: 1 1 240px; min-width: 0; display: grid; }
 .pa .pa-pend-row small { color: #6b7a70; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Popup boxes never grow taller than the screen: they scroll, and the Save row stays in view */
+.pa [role="dialog"] { overflow-y: auto; align-items: start; }
+.pa [role="dialog"] > form { max-height: calc(100dvh - 32px); overflow-y: auto; margin: auto; }
+.pa [role="dialog"] > form > div:last-child { position: sticky; bottom: -16px; background: #fff; padding: 10px 0 2px; margin-bottom: -2px; border-top: 1px solid #e8eee9; }
