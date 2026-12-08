@@ -7,7 +7,7 @@ import { enqueueSale, setSyncedHandler } from "./salesOutbox";
 import { readOfflineCache, saveOfflineCache } from "./offlineCache";
 import { hasModule } from "./modules";
 import ReceiptModal, { type ReceiptData } from "./ReceiptModal";
-import { Banknote, Camera, CreditCard, Globe, Landmark, Minus, Plus, Printer, ReceiptText, RefreshCw, Search, ShoppingBag, Smartphone, Trash2 } from "lucide-react";
+import { Banknote, Camera, CreditCard, Globe, Landmark, Minus, PauseCircle, Play, Plus, Printer, ReceiptText, RefreshCw, Search, ShoppingBag, Smartphone, Trash2 } from "lucide-react";
 import { checkName, checkPhone, cleanName, cleanPhone, PHONE_PROPS } from "./validation";
 import { money, plainAmount } from "./money";
 import { centsToNumber, computeVat, type VatSettings } from "./vatMath";
@@ -40,6 +40,14 @@ type CartItem = {
 
 
 
+/** Sold by weight or volume (kg, litres...): the till accepts decimals like 0.750. Pieces stay whole numbers. */
+export function isWeighed(unit: string | null | undefined): boolean {
+  return /^\s*(kg|kgs|kilo|kilos|kilogram|kilograms|g|gm|gram|grams|l|ltr|litre|litres|liter|liters|ml|m|metre|metres|meter|meters)\s*$/i.test(unit ?? "");
+}
+const round3 = (n: number) => Math.round(n * 1000) / 1000;
+
+type ParkedSale = { id: string; at: number; customerId: string; notes: string; discount: string; lines: { productId: string; quantity: number }[] };
+
 type PosCustomer = { id: string; name: string; phone: string | null; taxNumber?: string | null; shaMemberNo?: string | null; creditLimit?: string; balance?: string };
 
 export default function PointOfSaleWorkspace() {
@@ -51,6 +59,9 @@ export default function PointOfSaleWorkspace() {
   const [customerBusy, setCustomerBusy] = useState(false);
   const [products, setProducts] = useState<Product[]>([]);
   const [cart, setCart] = useState<CartItem[]>([]);
+  const parkKey = `pos_parked_${sessionStorage.getItem("pos_business_id") ?? ""}`;
+  const [parked, setParked] = useState<ParkedSale[]>(() => { try { return JSON.parse(localStorage.getItem(parkKey) ?? "[]") as ParkedSale[]; } catch { return []; } });
+  const saveParked = (list: ParkedSale[]) => { setParked(list); try { localStorage.setItem(parkKey, JSON.stringify(list)); } catch { /* storage blocked: parked sales last until the page closes */ } };
   const [selectedProductId, setSelectedProductId] = useState("");
   const [productSearch, setProductSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
@@ -407,9 +418,10 @@ export default function PointOfSaleWorkspace() {
     const quantity = Number(value);
     const item = cart.find((entry) => entry.product.id === productId);
 
-    if (!item || !Number.isFinite(quantity) || quantity < 1) return;
+    const weighed = !!item && isWeighed(item.product.unitOfMeasure);
+    if (!item || !Number.isFinite(quantity) || quantity < (weighed ? 0.001 : 1)) return;
 
-    if (!Number.isInteger(quantity)) {
+    if (!weighed && !Number.isInteger(quantity)) {
       setError("Quantity must be a whole number for this product.");
       return;
     }
@@ -422,7 +434,7 @@ export default function PointOfSaleWorkspace() {
     setCart((current) =>
       current.map((entry) =>
         entry.product.id === productId
-          ? { ...entry, quantity }
+          ? { ...entry, quantity: round3(quantity) }
           : entry
       )
     );
@@ -628,7 +640,31 @@ export default function PointOfSaleWorkspace() {
     searchRef.current?.focus();
   }
 
-  const cartCount = cart.reduce((n, item) => n + item.quantity, 0);
+  /** Put the current sale aside (a customer forgot their wallet, or the next one is waiting) and start fresh. */
+  function parkSale() {
+    if (cart.length === 0) return;
+    const entry: ParkedSale = { id: newId(), at: Date.now(), customerId, notes, discount, lines: cart.map((c) => ({ productId: c.product.id, quantity: c.quantity })) };
+    saveParked([entry, ...parked]);
+    setCart([]); setCustomerId(""); setNotes(""); setDiscount("0"); setTax("0"); setAmountPaidManuallyEdited(false);
+    notify.success("Sale parked. Resume it from Parked sales.");
+    searchRef.current?.focus();
+  }
+
+  function resumeSale(entry: ParkedSale) {
+    if (cart.length > 0) { setError("Park or finish the current sale first."); return; }
+    const lines: CartItem[] = [];
+    let dropped = 0;
+    for (const l of entry.lines) {
+      const product = products.find((p) => p.id === l.productId);
+      if (!product || Number(product.stockQuantity) <= 0) { dropped += 1; continue; }
+      lines.push({ product, quantity: Math.min(l.quantity, Number(product.stockQuantity)) });
+    }
+    setCart(lines); setCustomerId(entry.customerId); setNotes(entry.notes); setDiscount(entry.discount);
+    saveParked(parked.filter((p) => p.id !== entry.id));
+    if (dropped) notify.error(`${dropped} item${dropped > 1 ? "s" : ""} could not be restored (out of stock or removed).`);
+  }
+
+  const cartCount = round3(cart.reduce((n, item) => n + item.quantity, 0));
   const [shown, setShown] = useState(12); // a short first page keeps the screen calm; "Show more" adds the rest
   const MAX_RESULTS = productSearch.trim() || categoryFilter ? 30 : shown;
   const matches = useMemo(() => {
@@ -768,7 +804,21 @@ export default function PointOfSaleWorkspace() {
 
         <aside className="pos-side">
           <section className="pos-checkout-panel pos-cart">
-            <h3><ShoppingBag size={18} /> Cart {cart.length > 0 && <span className="pos-count">{cartCount}</span>}</h3>
+            <h3><ShoppingBag size={18} /> Cart {cart.length > 0 && <span className="pos-count">{cartCount}</span>}
+              {cart.length > 0 && <button type="button" className="pos-park-btn" onClick={parkSale} title="Put this sale aside and serve the next customer"><PauseCircle size={16} /> Park</button>}
+            </h3>
+            {parked.length > 0 && (
+              <div className="pos-parked" aria-label="Parked sales">
+                <strong>Parked sales ({parked.length})</strong>
+                {parked.map((p) => (
+                  <div className="pos-parked-row" key={p.id}>
+                    <span>{new Date(p.at).toLocaleTimeString("en-KE", { hour: "2-digit", minute: "2-digit" })} · {p.lines.length} item{p.lines.length > 1 ? "s" : ""}{p.customerId && customers.find((c) => c.id === p.customerId) ? ` · ${customers.find((c) => c.id === p.customerId)!.name}` : ""}</span>
+                    <button type="button" onClick={() => resumeSale(p)}><Play size={14} /> Resume</button>
+                    <button type="button" onClick={() => saveParked(parked.filter((x) => x.id !== p.id))} aria-label="Discard parked sale"><Trash2 size={14} /></button>
+                  </div>
+                ))}
+              </div>
+            )}
             {cart.length === 0 ? (
               <p className="pos-empty">Tap a product to add it.</p>
             ) : (
@@ -779,11 +829,19 @@ export default function PointOfSaleWorkspace() {
                       <strong>{item.product.name}</strong>
                       <span>{money(Number(item.product.sellingPrice))} each</span>
                     </div>
+                    {isWeighed(item.product.unitOfMeasure) ? (
+                      <label className="pos-weigh">
+                        <input key={`${item.product.id}-${item.quantity}`} type="number" inputMode="decimal" step="0.001" min="0.001" defaultValue={item.quantity} aria-label={`Quantity of ${item.product.name} in ${item.product.unitOfMeasure}`}
+                          onBlur={(e) => changeQuantity(item.product.id, e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); (e.target as HTMLInputElement).blur(); } }} />
+                        <span>{item.product.unitOfMeasure}</span>
+                      </label>
+                    ) : (
                     <div className="pos-stepper">
                       <button type="button" onClick={() => item.quantity <= 1 ? removeProduct(item.product.id) : changeQuantity(item.product.id, String(item.quantity - 1))} aria-label={`One less ${item.product.name}`} disabled={saving}><Minus size={16} /></button>
                       <span aria-live="polite">{item.quantity}</span>
                       <button type="button" onClick={() => changeQuantity(item.product.id, String(item.quantity + 1))} aria-label={`One more ${item.product.name}`} disabled={saving}><Plus size={16} /></button>
                     </div>
+                    )}
                     <strong className="pos-line-total">{money(Number(item.product.sellingPrice) * item.quantity)}</strong>
                     <button type="button" className="pos-remove-button" onClick={() => removeProduct(item.product.id)} aria-label={`Remove ${item.product.name}`} disabled={saving}><Trash2 size={16} /></button>
                   </div>

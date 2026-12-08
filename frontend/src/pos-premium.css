@@ -105,3 +105,14 @@
 .pos-premium .pos-methods { grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); }
 @media (max-width: 900px) { .pos-premium .pos-tile { min-height: 98px; padding: 12px; } }
 .pos-premium .pos-search-box input, .pos-premium .pos-search-box input:focus { border: 0 !important; outline: 0 !important; box-shadow: none !important; background: transparent !important; }
+
+/* weighed items and parked sales */
+.pos-premium .pos-weigh { grid-area: step; display: flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: #f1f5f2; }
+.pos-premium .pos-weigh input { width: 76px; border: 0; background: transparent; font-weight: 700; font-size: 15px; text-align: right; padding: 6px 0; outline: none; }
+.pos-premium .pos-weigh span { font-size: 12.5px; color: #4b5f55; font-weight: 600; }
+.pos-premium .pos-park-btn { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--pos-green, #176b4d); background: #fff; color: var(--pos-green, #176b4d); border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 700; cursor: pointer; }
+.pos-premium .pos-cart h3 { display: flex; align-items: center; gap: 8px; }
+.pos-premium .pos-parked { display: grid; gap: 6px; margin: 0 0 10px; padding: 10px 12px; border-radius: 14px; background: #fff8e6; border: 1px solid #f0dca0; font-size: 13px; }
+.pos-premium .pos-parked-row { display: flex; align-items: center; gap: 8px; }
+.pos-premium .pos-parked-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pos-premium .pos-parked-row button { display: inline-flex; align-items: center; gap: 4px; border: 1px solid #d9c27a; background: #fff; border-radius: 999px; padding: 4px 10px; font-weight: 700; font-size: 12.5px; cursor: pointer; }
