@@ -86,6 +86,7 @@ export default function PlatformAdmin() {
   const [inv, setInv] = useState(blankInv);
   const [invPlans, setInvPlans] = useState<{ id: string; name: string; monthlyPrice: number | null; annualPrice: number | null; oneTimePrice: number | null; trialDays: number; archived: boolean; isActive: boolean }[]>([]);
   useEffect(() => { if (tab === "invites" && token) apiRequest<typeof invPlans>("/platform/plans", { token }).then((r) => setInvPlans((r.data ?? []).filter((p) => !p.archived && p.isActive))).catch(() => undefined); }, [tab, token]);
+  const [apv, setApv] = useState<{ package: "retail" | "hotel"; modules: string[] } | null>(null);
   const [plan, setPlan] = useState<{ biz: Biz; package: "retail" | "hotel"; modules: string[] } | null>(null);
   const [created, setCreated] = useState<Created | null>(null);
   const [revoking, setRevoking] = useState<Invite | null>(null);
@@ -134,6 +135,15 @@ export default function PlatformAdmin() {
       setInv(blankInv); await load(token);
     } catch (e) { setError(msg(e)); } finally { setBusy(false); }
   }
+  /** Approve with the package and features chosen right in the approval box. */
+  const openApprove = (b: Biz) => { setDialog({ kind: "approve", biz: b }); setApv({ package: b.package, modules: b.modules }); setReason(""); setError(""); };
+  async function applyPlan(b: Biz, pkg: "retail" | "hotel", mods: string[]) {
+    const order = Object.keys(MODULE_LABEL);
+    if (pkg !== b.package) await apiRequest(`/platform/businesses/${b.id}/package`, { method: "POST", token, body: { package: pkg, reason } });
+    const current = pkg !== b.package ? PKG_DEFAULT[pkg]! : b.modules;
+    const wanted = order.filter((m) => mods.includes(m));
+    if (wanted.join() !== order.filter((m) => current.includes(m)).join()) await apiRequest(`/platform/businesses/${b.id}/modules`, { method: "POST", token, body: { modules: wanted, reason } });
+  }
   async function savePlan(ev: React.FormEvent) {
     ev.preventDefault(); if (!plan) return; setBusy(true); setError("");
     try {
@@ -163,8 +173,9 @@ export default function PlatformAdmin() {
           ? `Temporary password for ${r.data.ownerEmail}: ${r.data.temporaryPassword}\nShown only once. Give it to the owner; they are signed out everywhere and should change it after signing in.`
           : `A reset link was e-mailed to ${r.data?.ownerEmail}.`);
       } else setResult("");
-      setDialog(null); setReason(""); setConfirmName(""); await load(token);
-    } catch (e) { setError(msg(e)); } finally { setBusy(false); }
+      if (dialog.kind === "approve" && apv) await applyPlan(dialog.biz, apv.package, apv.modules);
+      setDialog(null); setApv(null); setReason(""); setConfirmName(""); await load(token);
+    } catch (e) { setError(msg(e)); await load(token); } finally { setBusy(false); }
   }
 
   const wrap: React.CSSProperties = { maxWidth: 1400, margin: "0 auto", padding: "24px 16px", fontFamily: "\"Manrope Variable\", Manrope, system-ui, sans-serif", color: "#1d2b22" };
@@ -237,6 +248,18 @@ export default function PlatformAdmin() {
             </div>
             <div className="pa-hero-chart"><p>Money collected, by month</p><AreaChart data={months} /></div>
           </section>
+          {st.pending > 0 && (
+            <section className="pc-card pa-pending">
+              <h3>Waiting for your approval ({st.pending})</h3>
+              {all.filter((b) => b.approvalStatus === "pending").map((b) => (
+                <div className="pa-pend-row" key={b.id}>
+                  <div><strong>{b.name}</strong><small>{b.ownerName} &middot; {b.ownerEmail} &middot; {ago(b.createdAt)}</small></div>
+                  <button className="pa-btn primary" onClick={() => openApprove(b)}>Approve</button>
+                  <button className="pa-btn" onClick={() => { setDialog({ kind: "reject", biz: b }); setReason(""); setError(""); }}>Reject</button>
+                </div>
+              ))}
+            </section>
+          )}
           <section className="pa-kpis">
             {([["Monthly recurring revenue", rev?.summary ? kes(rev.summary.mrr) : "–", ""], ["Paying customers", rev?.summary?.payingCustomers ?? "–", ""], ["Waiting for approval", st.pending, st.pending ? "gold" : ""], ["Payments to review", rev?.summary?.pendingCount ?? "–", rev?.summary?.pendingCount ? "gold" : ""], ["Suspended", st.suspended, st.suspended ? "rose" : ""]] as const).map(([l, v, tone]) => (
               <div key={l} className={`pa-kpi ${tone}`}><span>{l}</span><strong>{v}</strong></div>
@@ -272,18 +295,29 @@ export default function PlatformAdmin() {
                   <td style={{ padding: "10px 12px" }}>{b.ownerName}<br /><small style={{ color: "#6b7a70", wordBreak: "break-all" }}>{b.ownerEmail}</small></td>
                   <td style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>{b.users} {b.users === 1 ? "user" : "users"}<br /><small style={{ color: "#6b7a70" }}>{b.products} products<br />{b.salesCount} sales</small></td>
                   <td style={{ padding: "10px 12px", whiteSpace: "nowrap" }}><strong>{kes(b.salesTotal)}</strong><br /><small style={{ color: "#6b7a70" }}>Last 30 days: {kes(b.sales30dTotal)} ({b.sales30dCount})<br />Last sale: {day(b.lastSaleAt)}</small></td>
-                  <td style={{ padding: "10px 12px" }}><strong>{PKG_LABEL[b.package]}</strong><br /><small style={{ color: "#6b7a70" }}>{b.modules.length ? b.modules.map((m) => MODULE_LABEL[m] ?? m).join(", ") : "No extra modules"}</small></td>
+                  <td style={{ padding: "10px 12px" }}><strong>{PKG_LABEL[b.package]}</strong>
+                    <div className="pa-chips" title={b.modules.map((m) => MODULE_LABEL[m] ?? m).join(", ")}>
+                      {b.modules.slice(0, 2).map((m) => <span key={m} className={m === "supermarket" ? "pa-chip hot" : "pa-chip"}>{MODULE_LABEL[m] ?? m}</span>)}
+                      {b.modules.length > 2 && <span className="pa-chip more">+{b.modules.length - 2} more</span>}
+                      {b.modules.length === 0 && <span className="pa-chip more">No extras</span>}
+                    </div></td>
                   <td style={{ padding: "10px 12px" }}>{(() => { const st = !b.isActive ? ["Suspended", "#fde8e4", "#b3412f"] : b.approvalStatus === "pending" ? ["Awaiting approval", "#fff3d6", "#8a5a00"] : b.approvalStatus === "rejected" ? ["Rejected", "#fde8e4", "#b3412f"] : ["Active", "#e3f4e9", "#176b4d"]; return <span style={{ padding: "2px 8px", borderRadius: 99, fontSize: 11, background: st[1], color: st[2], whiteSpace: "nowrap" }}>{st[0]}</span>; })()}
                     <div style={{ marginTop: 6 }}>{subs[b.id] ? <><StatusBadge status={subs[b.id]!.status} /><br /><small style={{ color: "#6b7a70" }}>{subs[b.id]!.planName}{subs[b.id]!.currentPeriodEnd ? ` · to ${day(subs[b.id]!.currentPeriodEnd)}` : ""}</small></> : <small style={{ color: "#6b7a70" }}>No plan (unlimited)</small>}</div></td>
                   <td style={{ padding: "10px 12px", minWidth: 190 }}>
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                      {b.approvalStatus !== "approved" && <button style={{ ...small, background: "#176b4d", color: "#fff", borderColor: "#176b4d", fontWeight: 700 }} onClick={() => { setDialog({ kind: "approve", biz: b }); setReason(""); setError(""); }}>Approve</button>}
-                      {b.approvalStatus !== "rejected" && <button style={small} onClick={() => { setDialog({ kind: "reject", biz: b }); setReason(""); setError(""); }}>Reject</button>}
-                      <button style={small} onClick={() => { setDialog({ kind: b.isActive ? "suspend" : "reactivate", biz: b }); setReason(""); setError(""); }}>{b.isActive ? "Suspend" : "Reactivate"}</button>
-                      <button style={{ ...small, borderColor: "#176b4d", color: "#176b4d", fontWeight: 700 }} onClick={() => setSubOf(b)}>Subscription</button>
-                      <button style={small} onClick={() => { setPlan({ biz: b, package: b.package, modules: b.modules }); setReason(""); setError(""); }}>Package</button>
-                      <button style={small} onClick={() => { setDialog({ kind: "reset", biz: b }); setReason(""); setError(""); }}>Reset owner</button>
-                      <button style={{ ...small, color: "#b3412f", borderColor: "#e9b8ae" }} onClick={() => { setDialog({ kind: "delete", biz: b }); setReason(""); setConfirmName(""); setError(""); }}>Delete</button>
+                    <div className="pa-actions">
+                      {b.approvalStatus !== "approved"
+                        ? <button className="pa-btn primary" onClick={() => openApprove(b)}>Approve</button>
+                        : <button className="pa-btn" onClick={() => { setPlan({ biz: b, package: b.package, modules: b.modules }); setReason(""); setError(""); }}>Package</button>}
+                      <button className="pa-btn" onClick={() => setSubOf(b)}>Subscription</button>
+                      <details className="pa-more"><summary>More</summary>
+                        <div className="pa-more-list">
+                          {b.approvalStatus !== "approved" && <button onClick={() => { setPlan({ biz: b, package: b.package, modules: b.modules }); setReason(""); setError(""); }}>Package</button>}
+                          {b.approvalStatus !== "rejected" && <button onClick={() => { setDialog({ kind: "reject", biz: b }); setReason(""); setError(""); }}>Reject</button>}
+                          <button onClick={() => { setDialog({ kind: b.isActive ? "suspend" : "reactivate", biz: b }); setReason(""); setError(""); }}>{b.isActive ? "Suspend" : "Reactivate"}</button>
+                          <button onClick={() => { setDialog({ kind: "reset", biz: b }); setReason(""); setError(""); }}>Reset owner</button>
+                          <button className="danger" onClick={() => { setDialog({ kind: "delete", biz: b }); setReason(""); setConfirmName(""); setError(""); }}>Delete</button>
+                        </div>
+                      </details>
                     </div>
                   </td>
                 </tr>
@@ -395,17 +429,25 @@ export default function PlatformAdmin() {
             <p style={{ margin: 0, fontSize: 13, color: "#52625a" }}>
               {dialog.kind === "suspend" && "Its users are blocked straight away and see a suspended message. No data is deleted."}
               {dialog.kind === "reactivate" && "Its users can sign in and work again."}
-              {dialog.kind === "approve" && "Its users can start using the system straight away."}
+              {dialog.kind === "approve" && "Its users can start using the system straight away. Choose the package and features it gets."}
               {dialog.kind === "reject" && "Its users are blocked and told the business was not approved. No data is deleted; you can approve it later."}
               {dialog.kind === "delete" && "Hides this business. Nobody can sign in to it, and it disappears from this list. Nothing is removed: you can restore it from the Deleted tab, or erase it forever there."}
               {dialog.kind === "restore" && "Brings the business back exactly as it was. Its users can sign in again."}
               {dialog.kind === "erase" && "Removes this business and ALL of its data (sales, products, customers, staff, settings) from the database. This cannot be undone. Take a database backup first."}
               {dialog.kind === "reset" && `Owner: ${dialog.biz.ownerEmail}. If e-mail is set up a reset link is sent; otherwise a one-time temporary password is shown to you.`}
             </p>
+            {dialog.kind === "approve" && apv && (
+              <div style={{ display: "grid", gap: 8, padding: 10, borderRadius: 12, background: "rgba(23,107,77,.07)" }}>
+                <label style={{ fontSize: 13 }}>Package <select style={{ ...input, width: "auto" }} value={apv.package} onChange={(e) => { const p = e.target.value as "retail" | "hotel"; setApv({ package: p, modules: PKG_DEFAULT[p]! }); }}><option value="retail">Retail</option><option value="hotel">Hotel &amp; restaurant</option></select></label>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 2 }}>
+                  {Object.entries(MODULE_LABEL).map(([m, label]) => <label key={m} style={{ fontSize: 13 }}><input type="checkbox" checked={apv.modules.includes(m)} onChange={(e) => setApv({ ...apv, modules: e.target.checked ? [...apv.modules, m] : apv.modules.filter((x) => x !== m) })} /> {label}</label>)}
+                </div>
+              </div>
+            )}
             {needsName(dialog.kind) && <input style={input} placeholder={`Type the business name to confirm: ${dialog.biz.name}`} value={confirmName} onChange={(e) => setConfirmName(e.target.value)} autoComplete="off" aria-label="Type the business name to confirm" />}
             <textarea style={{ ...input, minHeight: 70 }} placeholder="Reason (required, recorded in the admin activity log)" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} required minLength={3} autoFocus />
             {error && <p style={{ margin: 0, color: "#b3412f", fontSize: 13 }}>{error}</p>}
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}><button type="button" style={small} onClick={() => setDialog(null)}>Cancel</button><button style={{ ...primary, ...(dialog.kind === "delete" || dialog.kind === "erase" ? { background: "#b3412f", borderColor: "#b3412f" } : {}) }} disabled={busy || (needsName(dialog.kind) && confirmName.trim() !== dialog.biz.name.trim())}>{busy ? "Please wait..." : dialog.kind === "erase" ? "Erase forever" : dialog.kind === "delete" ? "Delete" : "Confirm"}</button></div>
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}><button type="button" style={small} onClick={() => { setDialog(null); setApv(null); }}>Cancel</button><button style={{ ...primary, ...(dialog.kind === "delete" || dialog.kind === "erase" ? { background: "#b3412f", borderColor: "#b3412f" } : {}) }} disabled={busy || (needsName(dialog.kind) && confirmName.trim() !== dialog.biz.name.trim())}>{busy ? "Please wait..." : dialog.kind === "erase" ? "Erase forever" : dialog.kind === "delete" ? "Delete" : "Confirm"}</button></div>
           </form>
         </div>
       )}

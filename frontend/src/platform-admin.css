@@ -210,3 +210,24 @@ body:has(.pa) { background: #e8f1ec; }
 .pa .pa-msg.me { background: #176b4d; }
 .pa table { background: transparent; }
 .pa input:not([type="checkbox"]), .pa select, .pa textarea { background: rgba(255,255,255,.7); border: 1px solid rgba(15,46,36,.14); }
+
+/* Cleaner business actions, package chips and the approval panel */
+.pa .pa-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; }
+.pa .pa-btn { padding: 6px 12px; border-radius: 10px; border: 1px solid rgba(15,46,36,.18); background: #fff; color: #1d2b22; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.pa .pa-btn.primary { background: #176b4d; border-color: #176b4d; color: #fff; font-weight: 700; }
+.pa .pa-more { position: relative; }
+.pa .pa-more summary { list-style: none; cursor: pointer; padding: 6px 12px; border-radius: 10px; border: 1px solid rgba(15,46,36,.18); background: #fff; font-size: 12.5px; font-weight: 600; user-select: none; }
+.pa .pa-more summary::-webkit-details-marker { display: none; }
+.pa .pa-more-list { display: grid; gap: 2px; margin-top: 6px; padding: 6px; border-radius: 12px; background: #fff; border: 1px solid rgba(15,46,36,.14); min-width: 130px; }
+.pa .pa-more-list button { text-align: left; padding: 7px 10px; border: 0; background: transparent; border-radius: 8px; font-size: 13px; cursor: pointer; color: #1d2b22; }
+.pa .pa-more-list button:hover { background: #eef5f0; }
+.pa .pa-more-list button.danger { color: #b3412f; }
+.pa .pa-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.pa .pa-chip { padding: 2px 8px; border-radius: 99px; background: #e8f1ec; color: #1d4a38; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.pa .pa-chip.hot { background: #fff3d6; color: #8a5a00; }
+.pa .pa-chip.more { background: transparent; color: #6b7a70; border: 1px dashed #c4d2c8; }
+.pa .pa-pending { display: grid; gap: 10px; border-left: 4px solid #e0a100; }
+.pa .pa-pending h3 { margin: 0; }
+.pa .pa-pend-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pa .pa-pend-row > div { flex: 1 1 240px; min-width: 0; display: grid; }
+.pa .pa-pend-row small { color: #6b7a70; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
