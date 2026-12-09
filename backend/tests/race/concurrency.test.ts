@@ -49,8 +49,8 @@ describe("concurrency", () => {
       Array.from({ length: 8 }, () => post("/payments", s.t, { saleId: id, amount: 21500, method: "mpesa", reference: mpesaCode() }))
     );
     const ok = results.filter((r) => r.status === 201).length;
-    const [row] = await query(`select amount_paid, total from sales where id = $1`, [id]);
-    const [sum] = await query(`select coalesce(sum(amount),0) as s from payments where sale_id = $1`, [id]);
+    const [row] = await query(`select amount_paid, total from sales where public_id = $1::uuid`, [id]);
+    const [sum] = await query(`select coalesce(sum(amount),0) as s from payments where sale_id = (select id from sales where public_id = $1::uuid)`, [id]);
     console.log(`[race] payment test: ${ok} accepted, payments sum=${sum!.s}, sale.amount_paid=${row!.amount_paid}, total=${row!.total}`);
     expect(ok).toBe(1);
     expect(Number(sum!.s)).toBe(Number(row!.amount_paid));
@@ -85,7 +85,7 @@ describe("concurrency: sale adjustments", () => {
     console.log(`[race] void test: ${ok} succeeded, statuses=${results.map((r) => r.status).join(",")}`);
     expect(ok).toBe(1);
     expect(await stockOf(s.galaxy.id)).toBe(stock + 1);
-    const refunds = await query(`select count(*)::int as n from refunds where sale_id = $1`, [id]);
+    const refunds = await query(`select count(*)::int as n from refunds where sale_id = (select id from sales where public_id = $1::uuid)`, [id]);
     expect(refunds[0]!.n).toBe(1);
     expect(await ledgerViolations()).toEqual([]);
   });
