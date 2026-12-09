@@ -289,3 +289,22 @@ html:has(.nl), body:has(.nl) { overflow-x: clip; max-width: 100vw; }
 .nl-top { background: #090e1d; -webkit-backdrop-filter: none; backdrop-filter: none; border-bottom: 1px solid rgba(120,150,255,.12); }
 .nl-hero { background: #141c3f; border: 1px solid rgba(120,150,255,.18); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
 .nl-card { background: #0f1630; border: 1px solid rgba(120,150,255,.14); box-shadow: none; }
+
+/* =====================================================================
+   SOLID & CRISP (NexaLink): opaque panels, brighter text, clear card edges.
+   ===================================================================== */
+.nl { color: #f4f7ff; }
+.nl-top { background: #090e1d !important; }
+.nl-card, .nl-hero, .nl-sheet { background: #131b3a !important; border: 1px solid rgba(150,175,255,.32) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+.nl-hero { background: #1a2550 !important; }
+.nl-sheet { background: #0e1530 !important; }
+.nl :is(small, p, label) { color: #c3cff2 !important; opacity: 1 !important; }
+.nl h1, .nl h2, .nl h3, .nl strong, .nl b { color: #fff; }
+.nl-nav { background: #0b1126 !important; border-top: 1px solid rgba(150,175,255,.28) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+.nl-nav button { color: #c3cff2; opacity: 1 !important; }
+.nl-nav button.on { background: rgba(61,245,255,.2); color: #fff; }
+.nl input, .nl select, .nl textarea { background: #0b1126 !important; border: 1px solid rgba(150,175,255,.4) !important; color: #fff !important; }
+.nl-msg.me, .nl-msg.me * { color: #03121a !important; }
+.nl-msg, .nl-card, .nl-hero, .nl-ask, .nl-composer, .nl-bar { box-shadow: none !important; }
+.nl .nl-btn, .nl button, .nl input, .nl-chatbar, .nl-chatbar * { box-shadow: none !important; filter: none !important; }
+.nl-send:disabled, .nl .nl-send:disabled { opacity: 1; background: #1c6f7a; color: #d8f7fb; }

@@ -236,3 +236,23 @@ body:has(.pa) { background: #e8f1ec; }
 .pa [role="dialog"] { overflow-y: auto; align-items: start; }
 .pa [role="dialog"] > form { max-height: calc(100dvh - 32px); overflow-y: auto; margin: auto; }
 .pa [role="dialog"] > form > div:last-child { position: sticky; bottom: -16px; background: #fff; padding: 10px 0 2px; margin-bottom: -2px; border-top: 1px solid #e8eee9; }
+
+/* =====================================================================
+   SOLID & CRISP: no see-through panels, no blur, no pale wash. Strong contrast.
+   ===================================================================== */
+body:has(.pa) { background: #f2f4f3; }
+.pa::before, .pa::after { display: none !important; }
+.pa { --glass: #ffffff; --glass-line: #d3dcd6; }
+.pa .pc-card, .pa .pa-chat, .pa section:not(.pa-hero):not([style*="grid"]) { background: #fff !important; border: 1px solid #d3dcd6 !important; box-shadow: 0 1px 2px rgba(15,42,32,.06), 0 4px 14px rgba(15,42,32,.05) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+.pa .pa-side { background: #0f2a20 !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; border: 0 !important; }
+.pa .pa-hero { background: #0f3a2c !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; border: 0 !important; }
+.pa .pa-item.on { background: #1d5a43 !important; }
+.pa input:not([type="checkbox"]), .pa select, .pa textarea { background: #fff !important; border: 1px solid #aebbb3 !important; color: #14231b; }
+.pa-head h1, .pc-card h3 { color: #0b1f16 !important; }
+.pa-head p, .pa-kpi span, .pa small, .pa .pa-pend-row small { color: #3d5046 !important; }
+.pa td, .pa th { color: #14231b; }
+.pa th { color: #3d5046; font-weight: 700; }
+.pa .pa-chip { background: #dcebe2; color: #123d2c; }
+.pa .pa-chip.more { color: #3d5046; border-color: #98a89e; }
+.pa .pa-btn, .pa .pa-more summary { border-color: #98a89e; color: #0b1f16; }
+.pa .pa-brand small, .pa .pa-me small, .pa .pa-group-name { color: #a9cdbb !important; }
