@@ -23,7 +23,7 @@ export const MODULE_INFO: Record<ModuleName, { label: string; covers: string }> 
   pharmacy: { label: "Pharmacy", covers: "Drug details, batches and expiry, prescription-only items, dispensing register and SHA claim export" },
   assistant: { label: "AI voice assistant", covers: "The owner talks to the shop by voice: asks anything about the business, and records sales, stock moves, expenses and payments after a spoken yes" },
   payroll: { label: "Payroll & salary payouts", covers: "Employee salaries, monthly payroll with Kenyan statutory deductions, payslips, and optional M-PESA salary payouts released with the owner's PIN" },
-  supermarket: { label: "Supermarket pack", covers: "Offers (multi-buy, bulk prices, timed deals), cartons and packs, stock-take by scanning, and expiry dates with expired and expiring-soon lists" },
+  supermarket: { label: "Supermarket pack", covers: "Offers (multi-buy, bulk prices, timed deals), cartons and packs, stock-take by scanning, expiry dates with expired and expiring-soon lists, shelf labels and supplier returns" },
 };
 
 export const PACKAGE_INFO: Record<PackageName, { label: string; modules: ModuleName[] }> = {
@@ -50,7 +50,7 @@ export function moduleForRequest(baseUrl: string, path: string): ModuleName | nu
   if (baseUrl === "/api/etims") return "etims";
   if (baseUrl === "/api/pharmacy") return "pharmacy";
   if (baseUrl === "/api/payroll") return "payroll";
-  if (baseUrl === "/api/promotions" || baseUrl === "/api/stocktakes" || baseUrl === "/api/expiry" || baseUrl === "/api/packs") return "supermarket";
+  if (baseUrl === "/api/promotions" || baseUrl === "/api/stocktakes" || baseUrl === "/api/expiry" || baseUrl === "/api/packs" || baseUrl === "/api/supplier-returns") return "supermarket";
   if (baseUrl === "/api/hotel") return path === "/stays" || path.startsWith("/stays/") || path === "/calendar" || path === "/reservations" || path.startsWith("/reservations/") ? "rooms" : "tables";
   return null;
 }
