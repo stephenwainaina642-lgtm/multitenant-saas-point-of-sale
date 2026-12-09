@@ -14,8 +14,8 @@ describe("lay-by, loyalty and eTIMS are licensed modules", () => {
 
   it("a new retail business has lay-by and loyalty but not eTIMS", async () => {
     const [b] = await query<{ modules: string[] }>("select modules from businesses where id = $1", [t.businessId]);
-    expect(b.modules).toEqual(expect.arrayContaining(["layby", "loyalty"]));
-    expect(b.modules).not.toContain("etims");
+    expect(b!.modules).toEqual(expect.arrayContaining(["layby", "loyalty"]));
+    expect(b!.modules).not.toContain("etims");
     expect((await get("/etims", t)).status).toBe(403);
     expect((await get("/layby", t)).status).toBe(200);
     expect((await get("/loyalty", t)).status).toBe(200);
@@ -37,7 +37,7 @@ describe("lay-by, loyalty and eTIMS are licensed modules", () => {
 
   it("the platform can only hand out known modules", async () => {
     const [b] = await query<{ ok: boolean }>("select ('layby' = any(array['layby','loyalty','etims'])) as ok");
-    expect(b.ok).toBe(true);
+    expect(b!.ok).toBe(true);
     await expect(query("update businesses set modules = array['bogus'] where id = $1", [t.businessId])).rejects.toThrow();
   });
 });

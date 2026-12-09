@@ -83,7 +83,7 @@ describe("shifts use random public ids", () => {
     expect((await get(`/shifts/${id}`, a)).status).toBe(200);
     expect(((await get("/shifts", a)).body.data[0]).openedBy).toBe(a.userPublicId);
     expect((await get(`/shifts?userId=${a.userPublicId}`, a)).status).toBe(200);
-    const [{ id: n }] = await query<{ id: string }>(`select id::text as id from register_shifts where public_id = $1::uuid`, [id]);
+    const { id: n } = (await query<{ id: string }>(`select id::text as id from register_shifts where public_id = $1::uuid`, [id]))[0]!;
     for (const bad of [n, "abc"]) expect((await get(`/shifts/${bad}`, a)).status).toBe(400);
     expect((await get(`/shifts/${RANDOM}`, a)).status).toBe(404);
     expect((await get(`/shifts/${id}`, b)).status).toBe(404);

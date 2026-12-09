@@ -46,15 +46,15 @@ describe("branches, roles and stock transfers use random public ids", () => {
     expect((await inBranch(a, RANDOM, "/branches/stock?current=1")).status).toBe(403);
     expect((await inBranch(a, theirs, "/branches/stock?current=1")).status).toBe(403);
     // a number saved by a till (or queued with an offline sale) before this change keeps working, scoped to this business
-    const [{ id: internalMine }] = await query<{ id: string }>(`select id::text as id from branches where public_id = $1::uuid`, [mine]);
+    const { id: internalMine } = (await query<{ id: string }>(`select id::text as id from branches where public_id = $1::uuid`, [mine]))[0]!;
     expect((await inBranch(a, internalMine, "/branches/stock?current=1")).status).toBe(200);
-    const [{ id: internalTheirs }] = await query<{ id: string }>(`select id::text as id from branches where public_id = $1::uuid`, [theirs]);
+    const { id: internalTheirs } = (await query<{ id: string }>(`select id::text as id from branches where public_id = $1::uuid`, [theirs]))[0]!;
     expect((await inBranch(a, internalTheirs, "/branches/stock?current=1")).status).toBe(403);
   });
 
   it("refuses numeric and junk ids on branch, role, transfer and report inputs", async () => {
     const mine = (await get("/branches", a)).body.data[0].id as string;
-    const [{ id: n }] = await query<{ id: string }>(`select id::text as id from branches where public_id = $1::uuid`, [mine]);
+    const { id: n } = (await query<{ id: string }>(`select id::text as id from branches where public_id = $1::uuid`, [mine]))[0]!;
     expect((await api("PUT", `/branches/${n}`, { session: a, body: { name: "X" } })).status).toBe(400);
     expect((await api("PUT", `/branches/${RANDOM}`, { session: a, body: { name: "X" } })).status).toBe(404);
     expect((await api("PUT", `/branches/${mine}`, { session: b, body: { name: "Hijack" } })).status).toBe(404);
@@ -64,7 +64,7 @@ describe("branches, roles and stock transfers use random public ids", () => {
     expect((await get(`/reports?startDate=2020-01-01&endDate=2030-12-31&branchId=${RANDOM}`, a)).status).toBe(404);
     expect((await get(`/reports?startDate=2020-01-01&endDate=2030-12-31&branchId=${mine}`, a)).status).toBe(200);
     const role = ((await get("/roles", a)).body.data as { id: string; name: string }[]).find((r) => r.name === "Cashier")!;
-    const [{ id: rn }] = await query<{ id: string }>(`select id::text as id from roles where public_id = $1::uuid`, [role.id]);
+    const { id: rn } = (await query<{ id: string }>(`select id::text as id from roles where public_id = $1::uuid`, [role.id]))[0]!;
     expect((await put(`/roles/${rn}`, a, { permissions: ["products.view"] })).status).toBe(400);
     expect((await put(`/roles/${role.id}`, b, { permissions: ["products.view"] })).status).toBe(404);
     expect((await post("/employees", a, { name: "Test Person", email: "tp-roles@example.com", phone: "0712345678", password: "Strong-Pass-123", roleId: rn })).status).toBe(400);

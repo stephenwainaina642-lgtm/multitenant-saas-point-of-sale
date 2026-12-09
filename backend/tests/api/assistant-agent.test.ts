@@ -26,7 +26,7 @@ const fake = vi.fn(async (url: any, init?: any) => {
 describe("conversational assistant (pretend AI)", () => {
   let t: Tenant, unga = "", sugar = "", fromBranch = "", toBranch = "";
   let converse: typeof import("../../src/assistant/agent.js").converse;
-  const ctx = (over: Record<string, unknown> = {}, id = "k1") => ({ businessId: BigInt(t.businessId), userId: BigInt(t.userId), keyId: id, lang: "en", canAct: true, modules: new Set(["purchasing", "documents", "assistant"]), perms: new Set(["sales.void", "sales.create", "inventory.adjust", "stock.transfer", "reports.view", "expenses.manage", "customers.manage", "products.manage", "payments.create"]), branchId: null, canSeeAllBranches: true, ...over });
+  const ctx = (over: Record<string, unknown> = {}, id = "k1") => ({ businessId: BigInt(t.businessId), userId: BigInt(t.userId), keyId: id, lang: "en" as "en" | "sw", canAct: true, modules: new Set(["purchasing", "documents", "assistant"]), perms: new Set(["sales.void", "sales.create", "inventory.adjust", "stock.transfer", "reports.view", "expenses.manage", "customers.manage", "products.manage", "payments.create"]), branchId: null, canSeeAllBranches: true, ...over });
   const stock = async (id: string) => Number((await query<any>(`select stock_quantity::float as q from products where public_id = $1::uuid`, [id]))[0].q);
   const salesCount = async () => Number((await query<any>(`select count(*)::int as n from sales where business_id = $1`, [t.businessId]))[0].n);
 
@@ -212,7 +212,7 @@ describe("conversational assistant (pretend AI)", () => {
   });
 
   it("speaks Kiswahili read-backs and accepts ndio and hapana", async () => {
-    const sw = (id: string) => ctx({ lang: "sw" }, id);
+    const sw = (id: string) => ctx({ lang: "sw" as const }, id);
     script = [[{ functionCall: { name: "propose_sale", args: { items: [{ productId: sugar, quantity: 1 }], paymentMethod: "cash" } } }]];
     const r = await converse(sw("s1"), "uza sukari moja");
     expect(r.speech).toMatch(/^Uza 1 Sugar, jumla 120 shilingi, malipo ya pesa taslimu\. Sema ndio kuthibitisha, au hapana kughairi\.$/);

@@ -41,7 +41,7 @@ describe("users and employee memberships use random public ids", () => {
     const emp = await addEmployee(a, "Manager");
     const staff = (await get("/employees", a)).body.data as { id: string; userId: string }[];
     const mine = staff.find((e) => e.userId === emp.userPublicId)!;
-    const [{ id: memberNumber }] = await query<{ id: string }>(`select id::text as id from business_users where public_id = $1::uuid`, [mine.id]);
+    const { id: memberNumber } = (await query<{ id: string }>(`select id::text as id from business_users where public_id = $1::uuid`, [mine.id]))[0]!;
     expect((await get(`/employees/${memberNumber}/profile`, a)).status).toBe(400);
     expect((await get(`/employees/${RANDOM}/profile`, a)).status).toBe(404);
     expect((await get(`/employees/${mine.id}/profile`, b)).status).toBe(404);

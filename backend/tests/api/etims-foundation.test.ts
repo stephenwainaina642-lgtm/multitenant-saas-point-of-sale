@@ -86,6 +86,6 @@ describe("eTIMS connection settings", () => {
     await query("update businesses set modules = modules || '{etims}'::text[] where id = $1", [other.businessId]);
     expect((await get("/etims", other)).body.data.tin).toBe("");
     const [row] = await query<{ n: string }>("select count(*)::text as n from etims_settings");
-    expect(Number(row.n)).toBe(1);
+    expect(Number(row!.n)).toBe(1);
   });
 });

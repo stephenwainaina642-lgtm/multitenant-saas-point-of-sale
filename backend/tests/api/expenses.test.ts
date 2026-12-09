@@ -44,7 +44,7 @@ describe("expenses", () => {
 
   it("deleting needs a reason and leaves a snapshot behind", async () => {
     const e = await mk({ category: "Mistake", amount: 777 });
-    const [{ id: internalId }] = await query<{ id: string }>(`select id from expenses where public_id = $1`, [e.id]);
+    const { id: internalId } = (await query<{ id: string }>(`select id from expenses where public_id = $1`, [e.id]))[0]!;
     expect((await del(`/expenses/${e.id}`, s.t, {})).status).toBe(400);
     expect((await del(`/expenses/${e.id}`, s.t, { reason: "Entered twice" })).status).toBe(200);
     expect((await get(`/expenses/${e.id}`, s.t)).status).toBe(404);

@@ -45,7 +45,7 @@ describe("eTIMS signing of sales and credit notes", () => {
     expect(r.body.data.etims).toBeNull();
     expect(calls.some((c) => c.path.endsWith("saveSales"))).toBe(false);
     const [n] = await query<{ n: string }>("select count(*)::text as n from etims_receipts");
-    expect(n.n).toBe("0");
+    expect(n!.n).toBe("0");
   });
 
   it("registers the item once and sends a sale whose amounts add up", async () => {
@@ -118,7 +118,7 @@ describe("eTIMS signing of sales and credit notes", () => {
     const m = calls.find((c) => c.path.endsWith("saveStockMaster"));
     expect(m).toBeDefined();
     const [p] = await query<{ stock_quantity: string; kra_item_code: string }>("select stock_quantity::text, kra_item_code from products where public_id = $1::uuid", [pid]);
-    expect(m!.body).toMatchObject({ itemCd: p.kra_item_code, rsdQty: Number(p.stock_quantity) });
+    expect(m!.body).toMatchObject({ itemCd: p!.kra_item_code, rsdQty: Number(p!.stock_quantity) });
   });
 
   it("lets the owner set a product's KRA class, which is re-sent under the same item code", async () => {
@@ -131,7 +131,7 @@ describe("eTIMS signing of sales and credit notes", () => {
     const r = await post("/etims/products/register-all", t, {});
     expect(r.body.data).toMatchObject({ registered: 1, failed: 0 });
     const saved = calls.find((c) => c.path.endsWith("saveItems"))!.body;
-    expect(saved).toMatchObject({ itemCd: before.kra_item_code, itemClsCd: "5022110801" });
+    expect(saved).toMatchObject({ itemCd: before!.kra_item_code, itemClsCd: "5022110801" });
     expect(calls.some((c) => c.path.endsWith("saveStockMaster"))).toBe(true);
   });
 
@@ -147,10 +147,10 @@ describe("eTIMS signing of sales and credit notes", () => {
              count(*) filter (where kind='NS')::text as nsn, count(*) filter (where kind='NC')::text as ncn
         from etims_receipts where status='signed'`);
     expect(x).toMatchObject({ type: "X", pin: "P051234567Q", tradeName: "SIGNED SHOP", sinceZ: null });
-    expect(x.sales.count).toBe(Number(tot.nsn));
-    expect(x.creditNotes.count).toBe(Number(tot.ncn));
-    expect(x.sales.total).toBeCloseTo(Number(tot.ns) / 100, 2);
-    expect(x.netTotal).toBeCloseTo((Number(tot.ns) - Number(tot.nc)) / 100, 2);
+    expect(x.sales.count).toBe(Number(tot!.nsn));
+    expect(x.creditNotes.count).toBe(Number(tot!.ncn));
+    expect(x.sales.total).toBeCloseTo(Number(tot!.ns) / 100, 2);
+    expect(x.netTotal).toBeCloseTo((Number(tot!.ns) - Number(tot!.nc)) / 100, 2);
     expect(x.sales.taxable.B + x.sales.tax.B).toBeCloseTo(x.sales.total, 2); // all lines are 16% VAT items
     expect(x.sales.byPayment.Cash).toBeCloseTo(x.sales.total, 2);
 
