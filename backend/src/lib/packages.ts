@@ -3,13 +3,14 @@ import type { NextFunction, Response } from "express";
 /**
  * Packaging. A business has a package (the starting point) and an explicit list of optional modules.
  * The package only decides the defaults; what a business can actually use is its module list, which the platform
- * team can adjust per client. Core features (sales, products, stock, customers, expenses, reports, settings) are
- * always on and are not modules.
+ * team can adjust per client. Core features (sales, products, stock, customers, reports, settings) are always on and
+ * are not modules. Expenses, shifts, branches, the M-PESA statement and staff accounts used to be core; they are modules
+ * now so the platform team can switch them per client, and every business that existed before keeps them.
  */
 export const PACKAGES = ["retail", "hotel"] as const;
 export type PackageName = (typeof PACKAGES)[number];
 
-export const MODULES = ["tables", "rooms", "purchasing", "documents", "layby", "loyalty", "etims", "pharmacy", "assistant", "payroll", "supermarket"] as const;
+export const MODULES = ["tables", "rooms", "purchasing", "documents", "layby", "loyalty", "etims", "pharmacy", "assistant", "payroll", "supermarket", "expenses", "shifts", "branches", "mpesa", "employees"] as const;
 export type ModuleName = (typeof MODULES)[number];
 
 export const MODULE_INFO: Record<ModuleName, { label: string; covers: string }> = {
@@ -24,11 +25,18 @@ export const MODULE_INFO: Record<ModuleName, { label: string; covers: string }> 
   assistant: { label: "AI voice assistant", covers: "The owner talks to the shop by voice: asks anything about the business, and records sales, stock moves, expenses and payments after a spoken yes" },
   payroll: { label: "Payroll & salary payouts", covers: "Employee salaries, monthly payroll with Kenyan statutory deductions, payslips, and optional M-PESA salary payouts released with the owner's PIN" },
   supermarket: { label: "Supermarket pack", covers: "Offers (multi-buy, bulk prices, timed deals), cartons and packs, stock-take by scanning, expiry dates with expired and expiring-soon lists, shelf labels and supplier returns" },
+  expenses: { label: "Expenses", covers: "Record and report running costs such as rent, power and transport" },
+  shifts: { label: "Shifts & cash-up", covers: "Cashiers open and close shifts with a float, count the cash and print a cash-up summary" },
+  branches: { label: "Multiple branches", covers: "Extra branches, stock per branch, stock transfers and staff assigned to a branch" },
+  mpesa: { label: "M-PESA statement", covers: "Live list of every M-PESA payment received, including ones that did not come from a till prompt" },
+  employees: { label: "Staff & roles", covers: "Staff accounts, sign-in links and PINs, roles and permissions" },
 };
+/** The modules that were core before they became switchable: a business that has none of them listed keeps them by default. */
+export const FORMERLY_CORE: ModuleName[] = ["expenses", "shifts", "branches", "mpesa", "employees"];
 
 export const PACKAGE_INFO: Record<PackageName, { label: string; modules: ModuleName[] }> = {
-  retail: { label: "Retail shop", modules: ["purchasing", "documents", "layby", "loyalty"] },
-  hotel: { label: "Hotel", modules: ["tables", "rooms", "purchasing", "documents", "loyalty"] },
+  retail: { label: "Retail shop", modules: ["purchasing", "documents", "layby", "loyalty", ...FORMERLY_CORE] },
+  hotel: { label: "Hotel", modules: ["tables", "rooms", "purchasing", "documents", "loyalty", ...FORMERLY_CORE] },
 };
 
 export const isPackage = (v: unknown): v is PackageName => typeof v === "string" && (PACKAGES as readonly string[]).includes(v);
@@ -42,7 +50,7 @@ export function defaultsForType(businessType: string, requested?: PackageName | 
 }
 
 /** Which module a request needs, from the router it reached (null = core, always allowed). */
-export function moduleForRequest(baseUrl: string, path: string): ModuleName | null {
+export function moduleForRequest(baseUrl: string, path: string, method = "GET"): ModuleName | null {
   if (baseUrl === "/api/purchases" || baseUrl === "/api/suppliers") return "purchasing";
   if (baseUrl === "/api/quotations" || baseUrl === "/api/invoices") return "documents";
   if (baseUrl === "/api/layby") return "layby";
@@ -51,6 +59,12 @@ export function moduleForRequest(baseUrl: string, path: string): ModuleName | nu
   if (baseUrl === "/api/pharmacy") return "pharmacy";
   if (baseUrl === "/api/payroll") return "payroll";
   if (baseUrl === "/api/promotions" || baseUrl === "/api/stocktakes" || baseUrl === "/api/expiry" || baseUrl === "/api/packs" || baseUrl === "/api/supplier-returns") return "supermarket";
+  if (baseUrl === "/api/expenses") return "expenses";
+  if (baseUrl === "/api/shifts") return "shifts";
+  if (baseUrl === "/api/employees" || baseUrl === "/api/roles") return "employees";
+  // The branch list is core (every till needs to know its branch); everything that adds to or manages branches is the module.
+  if (baseUrl === "/api/branches") return method === "GET" && path === "/" ? null : "branches";
+  if (baseUrl === "/api/integrations" && (path === "/mpesa/statement" || path.startsWith("/mpesa/statement/"))) return "mpesa";
   if (baseUrl === "/api/hotel") return path === "/stays" || path.startsWith("/stays/") || path === "/calendar" || path === "/reservations" || path.startsWith("/reservations/") ? "rooms" : "tables";
   return null;
 }

@@ -99,6 +99,11 @@ const navigationModules: Record<string, string> = {
   Returns: "supermarket",
   Pharmacy: "pharmacy",
   Payroll: "payroll",
+  Expenses: "expenses",
+  Shifts: "shifts",
+  Branches: "branches",
+  "M-PESA Statement": "mpesa",
+  Employees: "employees",
 };
 
 const navigation = [

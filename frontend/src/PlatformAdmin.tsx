@@ -24,8 +24,8 @@ type Overview = { totals: { businesses: number; pending: number; suspended: numb
 type Audit = { id: string; action: string; businessId: string | null; reason: string; adminName: string; createdAt: string };
 type Dialog = { kind: "suspend" | "reactivate" | "reset" | "approve" | "reject" | "delete" | "restore" | "erase"; biz: Biz } | null;
 const PKG_LABEL = { retail: "Retail", hotel: "Hotel & restaurant" } as const;
-const PKG_DEFAULT: Record<string, string[]> = { retail: ["purchasing", "documents", "layby", "loyalty"], hotel: ["tables", "rooms", "purchasing", "documents", "loyalty"] };
-const MODULE_LABEL: Record<string, string> = { tables: "Tables & orders", rooms: "Rooms & stays", purchasing: "Suppliers & purchases", documents: "Quotations & invoices", layby: "Lay-by", loyalty: "Loyalty points", etims: "KRA eTIMS", pharmacy: "Pharmacy", assistant: "AI voice assistant", payroll: "Payroll & salary payouts", supermarket: "Supermarket pack" };
+const PKG_DEFAULT: Record<string, string[]> = { retail: ["purchasing", "documents", "layby", "loyalty", "expenses", "shifts", "branches", "mpesa", "employees"], hotel: ["tables", "rooms", "purchasing", "documents", "loyalty", "expenses", "shifts", "branches", "mpesa", "employees"] };
+const MODULE_LABEL: Record<string, string> = { tables: "Tables & orders", rooms: "Rooms & stays", purchasing: "Suppliers & purchases", documents: "Quotations & invoices", layby: "Lay-by", loyalty: "Loyalty points", etims: "KRA eTIMS", pharmacy: "Pharmacy", assistant: "AI voice assistant", payroll: "Payroll & salary payouts", supermarket: "Supermarket pack", expenses: "Expenses", shifts: "Shifts & cash-up", branches: "Multiple branches", mpesa: "M-PESA statement", employees: "Staff & roles" };
 type Created = { email: string; link: string; pin: string; expiresAt: string };
 
 const KEY = "platform_token";
@@ -456,7 +456,8 @@ export default function PlatformAdmin() {
           <form onSubmit={savePlan} style={{ ...card, width: "100%", maxWidth: 460, display: "grid", gap: 10 }}>
             <h2 style={{ margin: 0, fontSize: 18 }}>Package for {plan.biz.name}</h2>
             <label style={{ fontSize: 13 }}>Package <select style={{ ...input, width: "auto" }} value={plan.package} onChange={(e) => { const p = e.target.value as "retail" | "hotel"; setPlan({ ...plan, package: p, modules: p === plan.biz.package ? plan.biz.modules : PKG_DEFAULT[p]! }); }}><option value="retail">Retail shop</option><option value="hotel">Hotel & restaurant</option></select></label>
-            <fieldset style={{ border: "1px solid #dfe7e1", borderRadius: 8 }}><legend style={{ fontSize: 12, color: "#6b7a70" }}>Modules switched on</legend>
+            <fieldset style={{ border: "1px solid #dfe7e1", borderRadius: 8 }}><legend style={{ fontSize: 12, color: "#6b7a70" }}>Modules switched on ({plan.modules.length} of {Object.keys(MODULE_LABEL).length})</legend>
+              <div style={{ display: "flex", gap: 6, padding: "2px 0 6px" }}><button type="button" style={small} onClick={() => setPlan({ ...plan, modules: Object.keys(MODULE_LABEL) })}>All on</button><button type="button" style={small} onClick={() => setPlan({ ...plan, modules: [] })}>All off</button></div>
               {Object.entries(MODULE_LABEL).map(([m, label]) => <label key={m} style={{ display: "block", fontSize: 13, padding: "3px 0" }}><input type="checkbox" checked={plan.modules.includes(m)} onChange={(e) => setPlan({ ...plan, modules: e.target.checked ? [...plan.modules, m] : plan.modules.filter((x) => x !== m) })} /> {label}</label>)}
             </fieldset>
             <p style={{ margin: 0, fontSize: 12, color: "#52625a" }}>Changing the package resets the modules to that package's defaults, which you can then adjust. Switching a module off hides it and blocks its pages; no data is deleted and it returns when switched back on. Staff roles are not changed.</p>

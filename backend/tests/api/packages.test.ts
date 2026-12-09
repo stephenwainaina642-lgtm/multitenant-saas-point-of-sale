@@ -28,9 +28,9 @@ describe("packages: retail shop and hotel", () => {
   }, 60_000);
 
   it("a new business starts with the package that fits its type", async () => {
-    expect(await ctx(shop)).toMatchObject({ package: "retail", modules: ["purchasing", "documents", "layby", "loyalty"] });
-    expect(await ctx(hotel)).toMatchObject({ package: "hotel", modules: ["tables", "rooms", "purchasing", "documents", "loyalty"] });
-    expect(await ctx(cafe)).toMatchObject({ package: "hotel", modules: ["tables", "purchasing", "documents", "loyalty"] }); // restaurant: no rooms
+    expect(await ctx(shop)).toMatchObject({ package: "retail", modules: ["purchasing", "documents", "layby", "loyalty", "expenses", "shifts", "branches", "mpesa", "employees"] });
+    expect(await ctx(hotel)).toMatchObject({ package: "hotel", modules: ["tables", "rooms", "purchasing", "documents", "loyalty", "expenses", "shifts", "branches", "mpesa", "employees"] });
+    expect(await ctx(cafe)).toMatchObject({ package: "hotel", modules: ["tables", "purchasing", "documents", "loyalty", "expenses", "shifts", "branches", "mpesa", "employees"] }); // restaurant: no rooms
   });
 
   it("a retail shop cannot reach hotel features at all (the server refuses, not just the menu)", async () => {
@@ -78,10 +78,10 @@ describe("packages: retail shop and hotel", () => {
     const o = (await padmin("GET", "/overview")).body.data.businesses as any[];
     const row = o.find((b) => b.id === bizId);
     expect(row.package).toBe("retail");
-    expect(row.modules).toEqual(["purchasing", "documents", "layby", "loyalty"]);
+    expect(row.modules).toEqual(["purchasing", "documents", "layby", "loyalty", "expenses", "shifts", "branches", "mpesa", "employees"]);
     const info = (await padmin("GET", "/packages")).body.data;
     expect(Object.keys(info.packages)).toEqual(["retail", "hotel"]);
-    expect(Object.keys(info.modules)).toEqual(["tables", "rooms", "purchasing", "documents", "layby", "loyalty", "etims", "pharmacy", "assistant", "payroll", "supermarket"]);
+    expect(Object.keys(info.modules)).toEqual(["tables", "rooms", "purchasing", "documents", "layby", "loyalty", "etims", "pharmacy", "assistant", "payroll", "supermarket", "expenses", "shifts", "branches", "mpesa", "employees"]);
   });
 
   it("switching a shop to the hotel package opens the hotel features at once, and is recorded with a reason", async () => {
@@ -90,7 +90,7 @@ describe("packages: retail shop and hotel", () => {
     expect((await padmin("POST", `/businesses/${bizId}/package`, { package: "casino", reason: "test reason" })).status).toBe(400);
     const r = await padmin("POST", `/businesses/${bizId}/package`, { package: "hotel", reason: "Client also runs a guest house" });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
-    expect(r.body.data.modules).toEqual(["tables", "rooms", "purchasing", "documents", "loyalty"]);
+    expect(r.body.data.modules).toEqual(["tables", "rooms", "purchasing", "documents", "loyalty", "expenses", "shifts", "branches", "mpesa", "employees"]);
     expect((await get("/hotel/tables", shop)).status).toBe(200);
     expect(await ctx(shop)).toMatchObject({ package: "hotel" });
     const audit = (await padmin("GET", "/audit")).body.data as any[];
@@ -144,5 +144,24 @@ describe("packages: retail shop and hotel", () => {
   it("the database refuses an unknown package or module", async () => {
     await expect(query(`update businesses set package = 'casino' where name = 'Pack Cafe'`)).rejects.toThrow(/businesses_package_valid/);
     await expect(query(`update businesses set modules = ARRAY['tables','spaceship'] where name = 'Pack Cafe'`)).rejects.toThrow(/businesses_modules_known/);
+  });
+
+  it("formerly core features (expenses, shifts, branches, M-PESA statement, staff) are switchable and refused on the server when off", async () => {
+    const t = await registerTenant("Switchable Shop");
+    const bizId = (await ctx(t)).businessId as string;
+    const set = (modules: string[]) => padmin("POST", `/businesses/${bizId}/modules`, { modules, reason: "Testing switchable features" });
+    expect((await set(["purchasing"])).status).toBe(200);
+    for (const [path, label] of [["/expenses", "Expenses"], ["/shifts/current", "Shifts & cash-up"], ["/employees", "Staff & roles"], ["/roles", "Staff & roles"], ["/integrations/mpesa/statement", "M-PESA statement"], ["/branches/transfers", "Multiple branches"]] as const) {
+      const r = await get(path, t);
+      expect(r.status, path).toBe(403);
+      expect(r.body.message, path).toContain(label);
+    }
+    expect((await post("/branches", t, { name: "Second" })).status).toBe(403);
+    expect((await get("/branches", t)).status).toBe(200); // every till needs its branch list
+    expect((await get("/products", t)).status).toBe(200); // core stays on
+    expect((await set(["expenses", "shifts", "branches", "mpesa", "employees"])).status).toBe(200);
+    expect((await get("/expenses", t)).status).toBe(200);
+    expect((await get("/employees", t)).status).toBe(200);
+    expect((await get("/integrations/mpesa/statement", t)).status).not.toBe(403);
   });
 });

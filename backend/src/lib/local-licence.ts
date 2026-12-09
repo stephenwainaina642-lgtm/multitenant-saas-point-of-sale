@@ -1,3 +1,4 @@
+import { FORMERLY_CORE } from "./packages.js";
 import fs from "node:fs";
 import path from "node:path";
 import { licenceState, verifyFile, type LicenceFile, type LicencePayload } from "./licence.js";
@@ -159,6 +160,7 @@ export function localLicenceModules(): string[] | null {
   return s && s.modules.length > 0 ? s.modules : null;
 }
 export const licenceAllowsModule = (name: string): boolean => {
+  if ((FORMERLY_CORE as string[]).includes(name)) return true; // older licences predate these modules; they never lose them
   const list = localLicenceModules();
   return !list || list.includes(name);
 };

@@ -106,7 +106,7 @@ export async function requireBusinessAccess(
       return res.status(402).json({ success: false, code: "SUBSCRIPTION_RESTRICTED", message: `${sub.reason} You can still view and export your data.` });
     }
     // Switched-off modules are refused here, for every route of that feature, not just hidden in the menu.
-    const needed = moduleForRequest(req.baseUrl, req.path);
+    const needed = moduleForRequest(req.baseUrl, req.path, req.method);
     if (needed && (!membership.business.modules.includes(needed) || !licenceAllowsModule(needed))) return moduleError(res, MODULE_INFO[needed as ModuleName].label);
 
     // Which branch? Staff assigned to a branch stay in it; people with "branches.all" may pick one

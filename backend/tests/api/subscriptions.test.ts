@@ -73,7 +73,7 @@ describe("plans, subscriptions and manual payments", () => {
   it("creates, validates, edits and archives plans; a plan in use cannot be deleted", async () => {
     expect((await A("POST", "/plans", { name: "Bad", monthlyPrice: -5 })).status).toBe(400);
     expect((await A("POST", "/plans", { name: "Bad", modules: ["nope"] })).status).toBe(400);
-    const r = await A("POST", "/plans", { name: "Starter", monthlyPrice: 2000, annualPrice: 20000, discountPercent: 10, trialDays: 14, graceDays: 5, maxEmployees: 3, maxBranches: 2, modules: ["purchasing"] });
+    const r = await A("POST", "/plans", { name: "Starter", monthlyPrice: 2000, annualPrice: 20000, discountPercent: 10, trialDays: 14, graceDays: 5, maxEmployees: 3, maxBranches: 2, modules: ["purchasing", "employees", "branches"] });
     expect(r.status, JSON.stringify(r.body)).toBe(201);
     planId = r.body.data.id;
     expect(r.body.data.code).toBe("starter");
@@ -96,7 +96,7 @@ describe("plans, subscriptions and manual payments", () => {
     expect(r.body.data).toMatchObject({ status: "trial", restricted: false, agreedPrice: 2250, maxEmployees: 3, maxBranches: 2, graceDays: 5 }); // 2500 less 10%
     expect(Math.round(r.body.data.daysLeft)).toBe(14);
     const m = await query<{ modules: string[] }>(`select modules from businesses where id = $1`, [shop.businessId]);
-    expect(m[0]!.modules).toEqual(["purchasing"]);
+    expect(m[0]!.modules).toEqual(["purchasing", "employees", "branches"]);
     expect((await get("/billing", shop)).body.data.subscription.status).toBe("trial");
   });
 
