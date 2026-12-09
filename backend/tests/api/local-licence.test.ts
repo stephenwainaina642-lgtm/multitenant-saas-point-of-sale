@@ -199,4 +199,16 @@ describe("terminal and module limits from the licence", () => {
     const docs = await call("/api/quotations", { till: "till-aaaaaaaa" });                          // documents: not in the licence
     expect(docs.status).toBe(403); expect(docs.body.message).toMatch(/not included/);
   });
+  it("an older licence keeps the features that used to be core; a licence sold by module gets exactly its list", async () => {
+    expect((await call("/api/expenses", { till: "till-aaaaaaaa" })).status).toBe(200); // older licence: expenses was core, so still on
+    expect((await call("/api/employees", { till: "till-aaaaaaaa" })).status).toBe(200);
+    const strict = signLicence(lic({ modules: ["purchasing", "expenses"], strictModules: true, limits: { employees: 5, branches: 3, terminals: 2 } }), keys.privateKey);
+    expect((await fetch(`${base}/api/local-licence`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ file: strict }) })).status).toBe(200);
+    expect((await call("/api/expenses", { till: "till-aaaaaaaa" })).status).toBe(200);   // listed
+    const emp = await call("/api/employees", { till: "till-aaaaaaaa" });                  // not listed
+    expect(emp.status).toBe(403); expect(emp.body.message).toMatch(/Staff & roles is not included/);
+    const sh = await call("/api/shifts/current", { till: "till-aaaaaaaa" });
+    expect(sh.status).toBe(403); expect(sh.body.message).toMatch(/Shifts & cash-up/);
+    expect((await call("/api/branches", { till: "till-aaaaaaaa" })).status).toBe(200);    // the branch list stays open
+  });
 });

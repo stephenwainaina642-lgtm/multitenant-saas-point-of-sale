@@ -24,9 +24,15 @@ const needKey = () => { const k = signingKey(); if (!k) throw new AppError(409, 
 type Row = NonNullable<Awaited<ReturnType<typeof prisma.platformLicence.findFirst>>>;
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
-export function buildFile(l: Row, now = new Date()): LicenceFile {
+/**
+ * strict_modules is read and written in plain SQL (it is not in the generated client): true means "exactly the modules listed",
+ * false means an older licence that also keeps the features that used to be core. Every licence made or changed from now on is strict.
+ */
+const strictOf = async (id: bigint) => (await prisma.$queryRaw<{ s: boolean }[]>`select strict_modules as s from platform_licences where id = ${id}`)[0]?.s === true;
+
+export function buildFile(l: Row, strict: boolean, now = new Date()): LicenceFile {
   const payload: LicencePayload = {
-    v: 1, licenceId: l.publicId, customer: l.customerName, plan: l.planName, kind: l.kind as "perpetual" | "term", deviceId: l.deviceId, modules: l.modules,
+    v: 1, licenceId: l.publicId, customer: l.customerName, plan: l.planName, kind: l.kind as "perpetual" | "term", deviceId: l.deviceId, modules: l.modules, ...(strict ? { strictModules: true } : {}),
     limits: { employees: l.maxEmployees, branches: l.maxBranches, terminals: l.maxTerminals },
     issuedAt: now.toISOString(), termEndsAt: iso(l.termEndsAt), maintenanceUntil: iso(l.maintenanceUntil),
     validUntil: new Date(now.getTime() + l.offlineDays * DAY).toISOString(), graceDays: l.graceDays,
@@ -34,8 +40,8 @@ export function buildFile(l: Row, now = new Date()): LicenceFile {
   return signLicence(payload, needKey());
 }
 
-const format = (l: Row) => ({
-  id: l.publicId, customer: l.customerName, plan: l.planName, kind: l.kind, status: l.status, deviceId: l.deviceId, deviceLabel: l.deviceLabel, modules: l.modules,
+const format = (l: Row, strict: boolean) => ({
+  id: l.publicId, customer: l.customerName, plan: l.planName, kind: l.kind, status: l.status, deviceId: l.deviceId, deviceLabel: l.deviceLabel, modules: l.modules, strictModules: strict,
   limits: { employees: l.maxEmployees, branches: l.maxBranches, terminals: l.maxTerminals }, termEndsAt: l.termEndsAt, maintenanceUntil: l.maintenanceUntil,
   offlineDays: l.offlineDays, graceDays: l.graceDays, lastCheckInAt: l.lastCheckInAt, checkInCount: l.checkInCount, revokedAt: l.revokedAt, revokeReason: l.revokeReason, createdAt: l.createdAt,
 });
@@ -115,30 +121,33 @@ export async function issueLicence(adminId: bigint, body: Record<string, unknown
   };
   const row = await guarded(() => prisma.$transaction(async (tx) => {
     const l = await tx.platformLicence.create({ data });
+    await tx.$executeRaw`update platform_licences set strict_modules = true where id = ${l.id}`;
     await event(tx, l.id, adminId, "issued", { customer: l.customerName, kind: l.kind, device: l.deviceId });
     await tx.platformAuditLog.create({ data: { adminId, action: "licence.issue", reason: `Issued a ${l.kind} licence to ${l.customerName}`, details: { licence: l.publicId } } });
     return l;
   }));
-  return { licence: format(row), file: buildFile(row) };
+  return { licence: format(row, true), file: buildFile(row, true) };
 }
 
 export async function listLicences() {
-  return (await prisma.platformLicence.findMany({ orderBy: { createdAt: "desc" }, take: 500 })).map(format);
+  const strict = new Set((await prisma.$queryRaw<{ id: bigint }[]>`select id from platform_licences where strict_modules`).map((r) => r.id));
+  return (await prisma.platformLicence.findMany({ orderBy: { createdAt: "desc" }, take: 500 })).map((l) => format(l, strict.has(l.id)));
 }
 
 export async function licenceDetail(idText: string) {
   const l = await byPublicId(idText);
   const events = await prisma.platformLicenceEvent.findMany({ where: { licenceId: l.id }, orderBy: { createdAt: "desc" }, take: 50 });
-  return { ...format(l), events: events.map((e) => ({ event: e.event, details: e.details, at: e.createdAt })) };
+  return { ...format(l, await strictOf(l.id)), events: events.map((e) => ({ event: e.event, details: e.details, at: e.createdAt })) };
 }
 
 /** A fresh signed file for the current terms (for example after changing a limit, or if the customer lost the file). */
 export async function downloadFile(adminId: bigint, idText: string) {
   const l = await byPublicId(idText);
   if (l.status === "revoked") throw new AppError(409, "This licence was revoked, so no file is issued");
-  const file = buildFile(l);
+  const strict = await strictOf(l.id);
+  const file = buildFile(l, strict);
   await prisma.platformLicenceEvent.create({ data: { licenceId: l.id, adminId, event: "file_downloaded", details: {} } });
-  return { licence: format(l), file };
+  return { licence: format(l, strict), file };
 }
 
 export async function revokeLicence(adminId: bigint, idText: string, reason: unknown) {
@@ -151,7 +160,7 @@ export async function revokeLicence(adminId: bigint, idText: string, reason: unk
     await tx.platformAuditLog.create({ data: { adminId, action: "licence.revoke", reason: why, details: { licence: l.publicId, customer: l.customerName } } });
     return u;
   });
-  return format(row);
+  return format(row, await strictOf(row.id));
 }
 
 /** The customer replaced their computer: point the licence at the new device code. The old device stops passing the check. */
@@ -167,7 +176,8 @@ export async function rebindDevice(adminId: bigint, idText: string, body: Record
     await tx.platformAuditLog.create({ data: { adminId, action: "licence.rebind", reason: why, details: { licence: l.publicId } } });
     return u;
   }));
-  return { licence: format(row), file: buildFile(row) };
+  const strictR = await strictOf(row.id);
+  return { licence: format(row, strictR), file: buildFile(row, strictR) };
 }
 
 export async function updateLicence(adminId: bigint, idText: string, body: Record<string, unknown>) {
@@ -186,11 +196,13 @@ export async function updateLicence(adminId: bigint, idText: string, body: Recor
   if (Object.keys(d).length === 1) throw new AppError(400, "Nothing to change");
   const row = await prisma.$transaction(async (tx) => {
     const u = await tx.platformLicence.update({ where: { id: l.id }, data: d });
+    if (body.modules !== undefined) await tx.$executeRaw`update platform_licences set strict_modules = true where id = ${l.id}`; // chosen module by module from now on
     await event(tx, l.id, adminId, "updated", { changed: Object.keys(d).filter((k) => k !== "updatedAt") });
     await tx.platformAuditLog.create({ data: { adminId, action: "licence.update", reason: `Changed the licence of ${l.customerName}`, details: { licence: l.publicId } } });
     return u;
   });
-  return { licence: format(row), file: buildFile(row) };
+  const strictU = await strictOf(row.id);
+  return { licence: format(row, strictU), file: buildFile(row, strictU) };
 }
 
 // ---- the installed program, when it is online
@@ -215,5 +227,5 @@ export async function checkIn(licenceId: unknown, device: unknown) {
     prisma.platformLicence.update({ where: { id: l.id }, data: { lastCheckInAt: now, checkInCount: { increment: 1 } } }),
     prisma.platformLicenceEvent.create({ data: { licenceId: l.id, adminId: null, event: "checked_in", details: {} } }),
   ]);
-  return { status: "active" as const, file: buildFile(u, now) };
+  return { status: "active" as const, file: buildFile(u, await strictOf(u.id), now) };
 }

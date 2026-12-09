@@ -98,6 +98,26 @@ describe("issuing, checking in, revoking and re-binding licences", () => {
     expect(licenceState(p, "0000-0000-0000-0000-0000").state).toBe("wrong_device");
   });
 
+  it("is sold by module: the file carries exactly the chosen modules, and changing them keeps it strict", async () => {
+    const DEV2 = "AAAA-BBBB-CCCC-DDDD-0002";
+    const r = await call("POST", "/platform/licences", { customerName: "Supermart Ltd", deviceId: DEV2, modules: ["supermarket", "expenses"], maxEmployees: 8, maxBranches: 2 }, admin);
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    const p = verifyFile(r.body.data.file, keys.publicKey)!;
+    expect(p).toMatchObject({ customer: "Supermart Ltd", modules: ["supermarket", "expenses"], strictModules: true, limits: { employees: 8, branches: 2, terminals: null } });
+    expect(r.body.data.licence).toMatchObject({ modules: ["supermarket", "expenses"], strictModules: true });
+    expect((await call("POST", "/platform/licences", { customerName: "Bad", deviceId: "AAAA-BBBB-CCCC-DDDD-0003", modules: ["nope"] }, admin)).status).toBe(400);
+    const up = await call("PUT", `/platform/licences/${r.body.data.licence.id}`, { modules: ["supermarket", "expenses", "shifts"] }, admin);
+    expect(up.status, JSON.stringify(up.body)).toBe(200);
+    expect(verifyFile(up.body.data.file, keys.publicKey)).toMatchObject({ modules: ["supermarket", "expenses", "shifts"], strictModules: true });
+    const checkIn = await call("POST", "/licences/check-in", { licenceId: r.body.data.licence.id, deviceId: DEV2 });
+    expect(verifyFile(checkIn.body.data.file, keys.publicKey)).toMatchObject({ strictModules: true, modules: ["supermarket", "expenses", "shifts"] });
+    // every licence issued from now on is strict, plan-based ones too
+    expect(verifyFile(issued.file, keys.publicKey)!.strictModules).toBe(true);
+    const list = (await call("GET", "/platform/licences", undefined, admin)).body.data as { id: string; strictModules: boolean }[];
+    expect(list.every((l) => l.strictModules)).toBe(true);
+    await call("POST", `/platform/licences/${r.body.data.licence.id}/revoke`, { reason: "test cleanup" }, admin);
+  });
+
   it("allows one active licence per device", async () => {
     const r = await call("POST", "/platform/licences", { customerName: "Copycat", deviceId: DEVICE }, admin);
     expect(r.status).toBe(409);

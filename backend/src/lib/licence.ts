@@ -20,6 +20,8 @@ export type LicencePayload = {
   kind: "perpetual" | "term";
   deviceId: string;
   modules: string[];
+  /** true = exactly these modules; absent/false = an older licence that also keeps the features that used to be core. */
+  strictModules?: boolean;
   limits: { employees: number | null; branches: number | null; terminals: number | null };
   issuedAt: string;
   termEndsAt: string | null;

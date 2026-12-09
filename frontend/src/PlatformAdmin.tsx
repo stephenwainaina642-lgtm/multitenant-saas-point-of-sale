@@ -10,6 +10,7 @@ import PlatformQuotes from "./PlatformQuotes";
 import { RevenueTab } from "./PlatformRevenue";
 import { OperationsTab } from "./PlatformOperations";
 import { LicencesTab } from "./PlatformLicences";
+import { MODULE_LABEL } from "./platformModules";
 import { AutomationTab, PaymentsTab, PlansTab, StatusBadge, SubscriptionPanel, type SubSummary } from "./PlatformBilling";
 
 type Biz = {
@@ -25,7 +26,6 @@ type Audit = { id: string; action: string; businessId: string | null; reason: st
 type Dialog = { kind: "suspend" | "reactivate" | "reset" | "approve" | "reject" | "delete" | "restore" | "erase"; biz: Biz } | null;
 const PKG_LABEL = { retail: "Retail", hotel: "Hotel & restaurant" } as const;
 const PKG_DEFAULT: Record<string, string[]> = { retail: ["purchasing", "documents", "layby", "loyalty", "expenses", "shifts", "branches", "mpesa", "employees"], hotel: ["tables", "rooms", "purchasing", "documents", "loyalty", "expenses", "shifts", "branches", "mpesa", "employees"] };
-const MODULE_LABEL: Record<string, string> = { tables: "Tables & orders", rooms: "Rooms & stays", purchasing: "Suppliers & purchases", documents: "Quotations & invoices", layby: "Lay-by", loyalty: "Loyalty points", etims: "KRA eTIMS", pharmacy: "Pharmacy", assistant: "AI voice assistant", payroll: "Payroll & salary payouts", supermarket: "Supermarket pack", expenses: "Expenses", shifts: "Shifts & cash-up", branches: "Multiple branches", mpesa: "M-PESA statement", employees: "Staff & roles" };
 type Created = { email: string; link: string; pin: string; expiresAt: string };
 
 const KEY = "platform_token";

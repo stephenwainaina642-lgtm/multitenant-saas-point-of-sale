@@ -18,14 +18,14 @@ export type LocalStatus = {
   local: true; enforced: boolean; state: LocalState; restricted: boolean; message: string; daysLeft: number | null;
   deviceId: string; customer: string | null; plan: string | null; licenceId: string | null; kind: string | null;
   limits: { employees: number | null; branches: number | null; terminals: number | null } | null;
-  modules: string[]; termEndsAt: string | null; maintenanceActive: boolean;
+  modules: string[]; strictModules: boolean; termEndsAt: string | null; maintenanceActive: boolean;
 };
 export type PersistedState = { firstSeen?: string; lastSeen?: string; revokedLicenceIds?: string[] };
 export type LocalInput = { publicKey: string | null; file: unknown | null; deviceId: string; persisted: PersistedState; trialDays: number };
 
 const DAY = 86_400_000;
 const blank = (deviceId: string): Omit<LocalStatus, "enforced" | "state" | "restricted" | "message" | "daysLeft"> => ({
-  local: true, deviceId, customer: null, plan: null, licenceId: null, kind: null, limits: null, modules: [], termEndsAt: null, maintenanceActive: false });
+  local: true, deviceId, customer: null, plan: null, licenceId: null, kind: null, limits: null, modules: [], strictModules: false, termEndsAt: null, maintenanceActive: false });
 
 /** Pure: what the shop server should do right now. */
 export function evaluateLocal(i: LocalInput, now = new Date()): { status: LocalStatus; touchFirstSeen: boolean } {
@@ -52,7 +52,7 @@ export function evaluateLocal(i: LocalInput, now = new Date()): { status: LocalS
     return { touchFirstSeen, status: { ...b, enforced: true, state: "trial_ended", restricted: true, daysLeft: 0, message: "The trial has ended and no licence is installed. You can still view and export your data. Contact nexaPOS to buy a licence." } };
   }
 
-  const detail = { licenceId: p.licenceId, customer: p.customer, plan: p.plan, kind: p.kind, limits: p.limits, modules: p.modules, termEndsAt: p.termEndsAt };
+  const detail = { licenceId: p.licenceId, customer: p.customer, plan: p.plan, kind: p.kind, limits: p.limits, modules: p.modules, strictModules: p.strictModules === true, termEndsAt: p.termEndsAt };
   if ((i.persisted.revokedLicenceIds ?? []).includes(p.licenceId)) {
     return { touchFirstSeen, status: { ...b, ...detail, enforced: true, state: "revoked", restricted: true, daysLeft: 0, maintenanceActive: false, message: "This licence was withdrawn. You can still view and export your data. Please contact nexaPOS." } };
   }
@@ -160,7 +160,8 @@ export function localLicenceModules(): string[] | null {
   return s && s.modules.length > 0 ? s.modules : null;
 }
 export const licenceAllowsModule = (name: string): boolean => {
-  if ((FORMERLY_CORE as string[]).includes(name)) return true; // older licences predate these modules; they never lose them
+  // Older licences predate these modules and never listed them, so they keep them. A licence sold by module (strict) means exactly its list.
+  if ((FORMERLY_CORE as string[]).includes(name) && !genuineStatus()?.strictModules) return true;
   const list = localLicenceModules();
   return !list || list.includes(name);
 };
