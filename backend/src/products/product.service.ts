@@ -2,6 +2,7 @@ import { addBranchStock } from "../branches/branch-stock.js";
 import prisma from "../lib/prisma.js";
 import { AppError } from "../lib/errors.js";
 import { requirePublicId } from "../lib/public-id.js";
+import { unitStockFor } from "../units/units.service.js";
 
 export async function getBusinessProducts(businessId: string) {
   const products = await prisma.product.findMany({
@@ -15,7 +16,10 @@ export async function getBusinessProducts(businessId: string) {
     },
   });
 
+  // A selling unit (half bag, per kilo) shows how many units its parent's stock covers, so the till checks the real amount.
+  const unitStock = await unitStockFor(BigInt(businessId));
   return products.map((product) => ({
+    ...(unitStock.has(product.id) && { unitOf: unitStock.get(product.id)!.parentId, unitFactor: unitStock.get(product.id)!.factor }),
     id: product.publicId,
     name: product.name,
     sku: product.sku,
@@ -23,7 +27,7 @@ export async function getBusinessProducts(businessId: string) {
     description: product.description,
     sellingPrice: product.sellingPrice,
     costPrice: product.costPrice,
-    stockQuantity: product.stockQuantity,
+    stockQuantity: unitStock.has(product.id) ? unitStock.get(product.id)!.available : product.stockQuantity,
     minimumStock: product.minimumStock,
     unitOfMeasure: product.unitOfMeasure,
     taxClass: product.taxClass,

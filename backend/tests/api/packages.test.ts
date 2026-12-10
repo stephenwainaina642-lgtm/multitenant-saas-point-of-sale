@@ -81,7 +81,7 @@ describe("packages: retail shop and hotel", () => {
     expect(row.modules).toEqual(["purchasing", "documents", "layby", "loyalty", "expenses", "shifts", "branches", "mpesa", "employees"]);
     const info = (await padmin("GET", "/packages")).body.data;
     expect(Object.keys(info.packages)).toEqual(["retail", "hotel"]);
-    expect(Object.keys(info.modules)).toEqual(["tables", "rooms", "purchasing", "documents", "layby", "loyalty", "etims", "pharmacy", "assistant", "payroll", "supermarket", "expenses", "shifts", "branches", "mpesa", "employees", "credit", "pricelevels"]);
+    expect(Object.keys(info.modules)).toEqual(["tables", "rooms", "purchasing", "documents", "layby", "loyalty", "etims", "pharmacy", "assistant", "payroll", "supermarket", "expenses", "shifts", "branches", "mpesa", "employees", "credit", "pricelevels", "units"]);
   });
 
   it("switching a shop to the hotel package opens the hotel features at once, and is recorded with a reason", async () => {

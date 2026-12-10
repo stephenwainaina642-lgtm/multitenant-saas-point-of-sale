@@ -10,20 +10,20 @@ import { requirePublicId } from "../lib/public-id.js";
  * when buying prices change. Selling a dish takes the ingredients out of the selling branch's stock (see sale.service).
  */
 
-export type RecipeLine = { ingredientId: bigint; ingredientName: string; unit: string; quantity: bigint; unitCost: bigint };
+export type RecipeLine = { ingredientId: bigint; ingredientName: string; unit: string; quantity: bigint; unitCost: bigint; /** A selling unit: the parent stock is checked hard, never clamped. */ strict: boolean };
 type Q = Pick<typeof prisma, "$queryRaw">;
 
 export async function loadRecipes(db: Q, businessId: bigint, dishIds: bigint[]): Promise<Map<bigint, RecipeLine[]>> {
   const out = new Map<bigint, RecipeLine[]>();
   if (dishIds.length === 0) return out;
-  const rows = await db.$queryRaw<{ product_id: bigint; ingredient_id: bigint; name: string; unit: string; quantity: string; cost: string }[]>`
-    select r.product_id, r.ingredient_id, p.name, p.unit_of_measure as unit, r.quantity::text, p.cost_price::text as cost
+  const rows = await db.$queryRaw<{ product_id: bigint; ingredient_id: bigint; name: string; unit: string; quantity: string; cost: string; strict: boolean }[]>`
+    select r.product_id, r.ingredient_id, p.name, p.unit_of_measure as unit, r.quantity::text, p.cost_price::text as cost, r.strict
       from recipe_items r join products p on p.id = r.ingredient_id
      where r.business_id = ${businessId} and r.product_id in (${Prisma.join(dishIds)})
      order by r.id`;
   for (const r of rows) {
     const list = out.get(r.product_id) ?? [];
-    list.push({ ingredientId: r.ingredient_id, ingredientName: r.name, unit: r.unit, quantity: decimalToMilli(r.quantity), unitCost: decimalToCents(r.cost) });
+    list.push({ ingredientId: r.ingredient_id, ingredientName: r.name, unit: r.unit, quantity: decimalToMilli(r.quantity), unitCost: decimalToCents(r.cost), strict: r.strict });
     out.set(r.product_id, list);
   }
   return out;
@@ -45,13 +45,13 @@ export function applyRecipeCosts(lines: { productId: bigint; costPrice: bigint }
 
 /** Ingredient quantities (milli) a set of sale lines uses, summed per ingredient. */
 export function ingredientDemand(lines: { productId: bigint; quantity: bigint }[], recipes: Map<bigint, RecipeLine[]>) {
-  const out = new Map<bigint, { name: string; quantity: bigint }>();
+  const out = new Map<bigint, { name: string; quantity: bigint; strict: boolean }>();
   for (const l of lines) {
     for (const r of recipes.get(l.productId) ?? []) {
       const q = mulMilli(r.quantity, l.quantity);
       const e = out.get(r.ingredientId);
-      if (e) e.quantity += q;
-      else out.set(r.ingredientId, { name: r.ingredientName, quantity: q });
+      if (e) { e.quantity += q; e.strict = e.strict || r.strict; }
+      else out.set(r.ingredientId, { name: r.ingredientName, quantity: q, strict: r.strict });
     }
   }
   return out;

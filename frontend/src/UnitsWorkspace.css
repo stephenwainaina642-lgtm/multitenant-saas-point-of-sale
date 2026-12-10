@@ -1,0 +1,25 @@
+.un { display: grid; gap: 14px; }
+.un-head p { margin: 0; color: #4d5f55; max-width: 66ch; font-size: 14px; }
+.un-card { border: 1px solid #c6d2ca; border-radius: 14px; background: #fff; padding: 14px; display: grid; gap: 10px; }
+.un-card h3 { margin: 0; font-size: 16px; }
+.un-note { margin: 0; color: #4d5f55; font-size: 13px; }
+.un-empty { color: #4d5f55; padding: 6px 2px; margin: 0; list-style: none; }
+.un-card input[type="search"], .un-form input { padding: 9px 11px; border-radius: 10px; border: 1px solid #aebbb3; background: #fff; font-size: 14px; min-width: 0; width: 100%; box-sizing: border-box; }
+.un-pick { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.un-pick button { width: 100%; text-align: left; display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; border: 1px solid #c6d2ca; background: #fff; cursor: pointer; color: inherit; }
+.un-pick button small { color: #5d7066; font-size: 12px; }
+.un-pick button.on { border-color: #176b4d; box-shadow: inset 0 0 0 1px #176b4d; background: #eef6f1; }
+.un-scroll { overflow-x: auto; border: 1px solid #c6d2ca; border-radius: 12px; }
+.un-table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 620px; }
+.un-table th, .un-table td { padding: 9px 12px; text-align: left; border-bottom: 1px solid #e3e9e5; vertical-align: top; }
+.un-table th { font-size: 12px; color: #4d5f55; font-weight: 600; background: #f4f7f5; }
+.un-table .num { text-align: right; white-space: nowrap; }
+.un-table td small { display: block; color: #5d7066; font-size: 12px; }
+.un-act { text-align: right; white-space: nowrap; }
+.un-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; align-items: end; }
+.un-form label { display: grid; gap: 4px; font-size: 12px; color: #4d5f55; }
+.un-form small { color: #176b4d; }
+.un-main { padding: 10px 16px; border-radius: 10px; border: 0; background: #176b4d; color: #fff; font-weight: 700; cursor: pointer; font-size: 14px; }
+.un-main:disabled { opacity: .5; cursor: default; }
+.un-ghost { padding: 7px 11px; border-radius: 10px; border: 1px solid #98a89e; background: #fff; cursor: pointer; font-weight: 600; color: inherit; font-size: 13px; margin-left: 4px; }
+.un-ghost.danger { color: #b3261e; border-color: #d9a6a2; }

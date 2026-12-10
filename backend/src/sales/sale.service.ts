@@ -520,10 +520,16 @@ async function createBusinessSaleCore(
         if (ing && !untracked.has(productId)) {
           // A kitchen does not stop serving food that is already cooked because the stock count is off:
           // take what the shelf holds, never below zero, and flag the rest for a manager (same review list as offline sales).
-          const r = await takeBranchStockClamped(tx, bizId, branchId, productId, milliToString(ing.quantity));
-          if (!r) throw new AppError(400, `Ingredient is not available (archived or missing): ${ing.name}`);
-          ingredientTaken.set(productId, r.taken);
-          if (Number(r.short) > 0) shortfalls.push({ productId, short: r.short });
+          if (ing.strict && !data.offlineSoldAt) {
+            // A selling unit (half a bag, a kilo): the parent's stock must really be there.
+            await takeBranchStockOrFail(tx, bizId, branchId, productId, milliToString(ing.quantity), ing.name);
+            ingredientTaken.set(productId, milliToString(ing.quantity));
+          } else {
+            const r = await takeBranchStockClamped(tx, bizId, branchId, productId, milliToString(ing.quantity));
+            if (!r) throw new AppError(400, `Ingredient is not available (archived or missing): ${ing.name}`);
+            ingredientTaken.set(productId, r.taken);
+            if (Number(r.short) > 0) shortfalls.push({ productId, short: r.short });
+          }
         }
         const entry = direct.get(productId);
         if (!entry) continue;
