@@ -1,0 +1,31 @@
+.pl { display: grid; gap: 14px; }
+.pl-head p { margin: 0; color: #4d5f55; max-width: 66ch; font-size: 14px; }
+.pl-card { border: 1px solid #c6d2ca; border-radius: 14px; background: #fff; padding: 14px; display: grid; gap: 10px; }
+.pl-card h3 { margin: 0; font-size: 16px; }
+.pl-note { margin: 0; color: #4d5f55; font-size: 13px; max-width: 66ch; }
+.pl-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.pl-row label { display: grid; gap: 4px; font-size: 12px; color: #4d5f55; }
+.pl-row input, .pl-prices input[type="search"], .pl-table input, .pl-table select { padding: 8px 10px; border-radius: 10px; border: 1px solid #aebbb3; background: #fff; font-size: 14px; min-width: 0; }
+.pl-row input { width: 170px; }
+.pl-prices input[type="search"] { width: 100%; box-sizing: border-box; }
+.pl-main { padding: 9px 16px; border-radius: 10px; border: 0; background: #176b4d; color: #fff; font-weight: 700; cursor: pointer; font-size: 14px; }
+.pl-main:disabled { opacity: .5; cursor: default; }
+.pl-ghost { padding: 8px 12px; border-radius: 10px; border: 1px solid #98a89e; background: #fff; cursor: pointer; font-weight: 600; color: inherit; font-size: 13px; }
+.pl-ghost.danger { color: #b3261e; border-color: #d9a6a2; }
+.pl-empty { color: #4d5f55; padding: 8px 2px; margin: 0; }
+.pl-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.pl-list > li { border: 1px solid #d3dcd6; border-radius: 12px; padding: 10px 12px; display: grid; gap: 10px; }
+.pl-list > li.on { border-color: #176b4d; background: #f6faf8; }
+.pl-lvl { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; }
+.pl-lvl strong { display: block; }
+.pl-lvl small { color: #5d7066; font-size: 12px; }
+.pl-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.pl-prices { display: grid; gap: 10px; }
+.pl-scroll { overflow-x: auto; border: 1px solid #c6d2ca; border-radius: 12px; background: #fff; }
+.pl-table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 420px; }
+.pl-table th, .pl-table td { padding: 8px 12px; text-align: left; border-bottom: 1px solid #e3e9e5; }
+.pl-table th { font-size: 12px; color: #4d5f55; font-weight: 600; background: #f4f7f5; }
+.pl-table .num { text-align: right; white-space: nowrap; }
+.pl-table td input { width: 110px; text-align: right; }
+.pl-table td small { color: #5d7066; font-size: 12px; }
+.pl-table td small.bad { color: #b3261e; display: block; }

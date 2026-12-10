@@ -215,6 +215,8 @@ export async function createSaleController(
       },
       {
         branchId: req.branchId,
+        // A sale made offline has already happened, so the floor cannot be applied when it syncs.
+        ...(!req.permissions?.has("sales.below_margin") && (offlineSoldAt === undefined || offlineSoldAt === null) && { enforceMargin: true }),
         ...(dispensing && typeof dispensing === "object" && { dispensing }),
         ...(shaCover !== undefined && shaCover !== null && Number(shaCover) > 0 && { shaCover: Number(shaCover) }),
         idempotencyKey: Array.isArray(req.headers["idempotency-key"])

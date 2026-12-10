@@ -4,7 +4,7 @@
  * with that discount like any other.
  */
 export type Offer = { id: string; name: string; kind: "multibuy" | "break" | "percent"; minQty: string; value: string; productId: string; productName?: string; sellingPrice?: string };
-export type LineOffer = { offerId: string; name: string; amount: number };
+export type LineOffer = { offerId: string; name: string; amount: number; productId: string };
 
 const cents = (n: number | string) => BigInt(Math.round(Number(n) * 100));
 const milli = (n: number | string) => BigInt(Math.round(Number(n) * 1000));
@@ -37,7 +37,7 @@ export function applyOffers(cart: { product: { id: string; sellingPrice: number 
       const s = offerSaving(o, line.quantity, Number(line.product.sellingPrice));
       if (s > 0n && (!best || s > best.s)) best = { o, s };
     }
-    if (best) out.push({ offerId: best.o.id, name: best.o.name, amount: Number(best.s) / 100 });
+    if (best) out.push({ offerId: best.o.id, name: best.o.name, amount: Number(best.s) / 100, productId: line.product.id });
   }
   return out;
 }
@@ -50,3 +50,22 @@ export const describeOffer = (o: Pick<Offer, "kind" | "minQty" | "value">) => {
   const q = Number(o.minQty), v = Number(o.value);
   return o.kind === "multibuy" ? `Buy ${q} for KSh ${v}` : o.kind === "percent" ? `${v}% off${q > 1 ? ` from ${q}` : ""}` : `KSh ${v} each from ${q}`;
 };
+
+/**
+ * What a customer's price level takes off, on top of any offer: per product the customer gets whichever saves them more,
+ * the level price or the offer, never both. Returns the extra discount in cents and the name of nothing else; the till
+ * adds it to the sale discount, exactly like offers.
+ */
+export function levelExtraCents(cart: { product: { id: string; sellingPrice: number | string }; quantity: number }[], levelPrices: Record<string, string>, lineOffers: LineOffer[]): bigint {
+  let extra = 0n;
+  for (const line of cart) {
+    const lp = levelPrices[line.product.id];
+    if (lp === undefined) continue;
+    const retail = cents(line.product.sellingPrice), level = cents(lp);
+    if (level >= retail) continue;
+    const saving = lineCents(milli(line.quantity), retail) - lineCents(milli(line.quantity), level);
+    const offer = lineOffers.filter((o) => o.productId === line.product.id).reduce((t, o) => t + cents(o.amount), 0n);
+    if (saving > offer) extra += saving - offer;
+  }
+  return extra;
+}

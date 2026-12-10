@@ -7,6 +7,7 @@ import { AppError } from "../lib/errors.js";
 import { signDocument } from "../etims/signing.js";
 import { afterSale, checkPrescriptions, pharmacyEnabled, recordShaShare, type Dispensing } from "../pharmacy/pharmacy.js";
 import { checkedPaymentReference, isMpesaClash, MPESA_CLASH_MESSAGE } from "../lib/mpesa.js";
+import { enforceMarginFloor } from "../pricing/margin.js";
 import {
   priceSale,
   enteredSaleDiscount,
@@ -279,6 +280,8 @@ type CreateSaleOptions = {
   dispensing?: Dispensing | undefined;
   /** Pharmacy: the part of the total SHA will pay (the till sends the whole total as paid). */
   shaCover?: number | undefined;
+  /** Price levels module: stop a line selling under the business's minimum margin (set when the seller lacks sales.below_margin). */
+  enforceMargin?: boolean | undefined;
 };
 
 type SaleRecord = {
@@ -437,6 +440,7 @@ async function createBusinessSaleCore(
         ...(options.pricesIncludeVat !== undefined && { pricesIncludeVat: options.pricesIncludeVat }),
         ...(options.trustedPrices && { trustedPrices: true }),
       });
+      if (options.enforceMargin) await enforceMarginFloor(tx, bizId, lines, parseMoney(saleDiscountInput ?? 0, "Discount"));
       const amountPaid = parseMoney(data.amountPaid ?? 0, "Amount paid");
 
       if (amountPaid < 0n) {

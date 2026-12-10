@@ -15,7 +15,7 @@ import PesapalCheckoutPanel, { type PesapalRequest } from "./integrations/Pesapa
 import MpesaStkPanel, { type StkMode, type StkRequest } from "./integrations/MpesaStkPanel";
 import "./integrations/integrations.css";
 import { newId } from "./newId";
-import { applyOffers, packOffers, type Offer, type Pack } from "./promotions";
+import { applyOffers, levelExtraCents, packOffers, type Offer, type Pack } from "./promotions";
 import "./pos-premium.css";
 import BarcodeScanner, { type ScanFeedback } from "./BarcodeScanner";
 import { DispensingForm, emptyDispensing, loadRxProducts } from "./PharmacyWorkspace";
@@ -91,6 +91,8 @@ export default function PointOfSaleWorkspace() {
   const [rxMap, setRxMap] = useState<Map<string, boolean>>(new Map());
   const [loyalty, setLoyalty] = useState<{ enabled: boolean; spendPerPoint: number; pointValue: number } | null>(null);
   const [customerPoints, setCustomerPoints] = useState(0);
+  const [levelPrices, setLevelPrices] = useState<Record<string, string>>({});
+  const [levelName, setLevelName] = useState("");
   const [redeemInput, setRedeemInput] = useState("");
   const [layby, setLayby] = useState(false);
   const [laybyDue, setLaybyDue] = useState("");
@@ -282,12 +284,24 @@ export default function PointOfSaleWorkspace() {
     if (stkRequest?.status === "paid") { setAmountPaidManuallyEdited(true); setAmountPaid(plainAmount(Number(stkRequest.amount))); }
   }, [stkRequest?.status, stkRequest?.amount]);
 
+  useEffect(() => {
+    setLevelPrices({}); setLevelName("");
+    if (!hasModule("pricelevels") || !customerId || !navigator.onLine) return;
+    let active = true;
+    apiRequest<{ level: { name: string } | null; prices: Record<string, string> }>(`/price-levels/for-customer/${customerId}`, { token, businessId })
+      .then((r) => { if (active && r.data?.level) { setLevelPrices(r.data.prices); setLevelName(r.data.level.name); } })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [customerId, token, businessId]);
+
   const manualDiscount = Number(discount);
   // Loyalty points being spent count as extra discount on screen; the server applies the same rule when it saves the sale.
   const pointsToUse = loyalty?.enabled && customerId && online ? Math.max(0, Math.floor(Number(redeemInput) || 0)) : 0;
   const lineOffers = useMemo(() => applyOffers(cart, [...offers, ...packOffers(packs)]), [cart, offers, packs]);
   const offerTotal = Math.round(lineOffers.reduce((s, o) => s + Math.round(o.amount * 100), 0)) / 100;
-  const discountValue = manualDiscount + offerTotal + pointsToUse * (loyalty?.pointValue ?? 0);
+  // Price levels: what the chosen customer's level takes off (per product the better of level price and offer).
+  const levelExtra = useMemo(() => Number(levelExtraCents(cart, levelPrices, lineOffers)) / 100, [cart, levelPrices, lineOffers]);
+  const discountValue = manualDiscount + offerTotal + levelExtra + pointsToUse * (loyalty?.pointValue ?? 0);
   const vatOn = vat?.registered === true;
   // Offline, VAT is worked out here with the same integer maths as the server (see vatMath.ts); online the server's
   // preview is used. The server recalculates when the sale arrives either way.
@@ -599,10 +613,17 @@ export default function PointOfSaleWorkspace() {
       if (rxLines.some((c) => rxMap.get(c.product.id)) && !disp.patientIdNo.trim()) { setError("A controlled drug needs the patient's ID number."); return; }
     }
 
+    // Price levels: tell the cashier now if a price is under the minimum margin (the server would refuse it later).
+    if (hasModule("pricelevels") && navigator.onLine && !can("sales.below_margin")) {
+      try {
+        await apiRequest("/price-levels/check", { method: "POST", token, businessId, body: { items: cart.map((c) => ({ productId: c.product.id, quantity: c.quantity, unitPrice: Number(c.product.sellingPrice) })), discount: Math.round((manualDiscount + offerTotal + levelExtra + pointsToUse * (loyalty?.pointValue ?? 0)) * 100) / 100 } });
+      } catch (err) { setError(err instanceof Error ? err.message : "A price is below the minimum margin."); return; }
+    }
+
     // Save on this device first; the server gets it in the background. Nothing here waits on the network,
     // so the till is free for the next customer straight away, even on a slow or dropped connection.
     const payload = {
-      discount: Math.round((manualDiscount + offerTotal) * 100) / 100,
+      discount: Math.round((manualDiscount + offerTotal + levelExtra) * 100) / 100,
       ...(pointsToUse > 0 && { redeemPoints: pointsToUse }),
       ...(layby && { layby: true, ...(laybyDue && { laybyDueDate: laybyDue }) }),
       tax: vatOn ? 0 : taxValue,
@@ -892,8 +913,8 @@ export default function PointOfSaleWorkspace() {
 
           <form ref={payRef} id="pos-payment" className="pos-checkout-panel pos-payment-panel" onSubmit={completeSale}>
             <div className="pos-grand-total"><span>Total to pay</span><strong>{money(total)}</strong></div>
-            {(Number(discount) > 0 || offerTotal > 0 || taxValue > 0) && (
-              <p className="pos-subline">Items {money(subtotal)}{offerTotal > 0 ? ` · Offers -${money(offerTotal)}` : ""}{Number(discount) > 0 ? ` · Discount ${money(Number(discount))}` : ""}{taxValue > 0 ? ` · ${vatOn ? "VAT" : "Tax"} ${money(taxValue)}` : ""}</p>
+            {(Number(discount) > 0 || offerTotal > 0 || levelExtra > 0 || taxValue > 0) && (
+              <p className="pos-subline">Items {money(subtotal)}{offerTotal > 0 ? ` · Offers -${money(offerTotal)}` : ""}{levelExtra > 0 ? ` · ${levelName} prices -${money(levelExtra)}` : ""}{Number(discount) > 0 ? ` · Discount ${money(Number(discount))}` : ""}{taxValue > 0 ? ` · ${vatOn ? "VAT" : "Tax"} ${money(taxValue)}` : ""}</p>
             )}
 
             <div className="pos-methods" role="radiogroup" aria-label="How is the customer paying?">
@@ -971,10 +992,10 @@ export default function PointOfSaleWorkspace() {
                       <label className="inventory-field">
                         Use points
                         <input type="number" inputMode="numeric" min="0" step="1"
-                          max={Math.min(customerPoints, Math.max(0, Math.floor((subtotal - manualDiscount - offerTotal) / loyalty.pointValue)))}
+                          max={Math.min(customerPoints, Math.max(0, Math.floor((subtotal - manualDiscount - offerTotal - levelExtra) / loyalty.pointValue)))}
                           value={redeemInput}
                           onChange={(event) => {
-                            const cap = Math.min(customerPoints, Math.max(0, Math.floor((subtotal - manualDiscount - offerTotal) / loyalty.pointValue)));
+                            const cap = Math.min(customerPoints, Math.max(0, Math.floor((subtotal - manualDiscount - offerTotal - levelExtra) / loyalty.pointValue)));
                             const n = Math.floor(Number(event.target.value) || 0);
                             setRedeemInput(event.target.value === "" ? "" : String(Math.min(Math.max(n, 0), cap)));
                           }} />
