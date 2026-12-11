@@ -18,6 +18,7 @@ import ReturnsWorkspace from "./ReturnsWorkspace";
 import CreditWorkspace from "./CreditWorkspace";
 import PriceLevelsWorkspace from "./PriceLevelsWorkspace";
 import UnitsWorkspace from "./UnitsWorkspace";
+import LiquorWorkspace from "./LiquorWorkspace";
 import PharmacyWorkspace from "./PharmacyWorkspace";
 import PayrollWorkspace from "./PayrollWorkspace";
 import VoiceAssistantPanel from "./VoiceAssistantPanel";
@@ -45,7 +46,7 @@ import { forgetOfflineUser, removeEntry, syncOfflineSignin } from "./offlineSign
 import EmployeesWorkspace from "./EmployeesWorkspace";
 import { ApiError, apiRequest } from "./api/client";
 import { notify } from "./toast";
-import { AlertTriangle, Barcode, HandCoins, Layers, Scale, Bell, Undo2, Radio, UtensilsCrossed, BedDouble, BarChart3, Banknote, Boxes, Clock, FileSpreadsheet, FileText, LayoutDashboard, Package, Receipt, Settings, ShoppingBag, ShoppingCart, Store, Truck, UserCog, Users, Wallet, ClipboardList, PackageCheck, KeyRound, Pill, Tag, ScanLine, CalendarClock } from "lucide-react";
+import { AlertTriangle, Barcode, HandCoins, Layers, Scale, Wine, Bell, Undo2, Radio, UtensilsCrossed, BedDouble, BarChart3, Banknote, Boxes, Clock, FileSpreadsheet, FileText, LayoutDashboard, Package, Receipt, Settings, ShoppingBag, ShoppingCart, Store, Truck, UserCog, Users, Wallet, ClipboardList, PackageCheck, KeyRound, Pill, Tag, ScanLine, CalendarClock } from "lucide-react";
 import { can, isBusinessOwner, storePermissions } from "./permissions";
 import { hasModule, storeModules } from "./modules";
 import SyncBadge from "./SyncBadge";
@@ -69,6 +70,7 @@ const navigationPermissions: Record<string, string[]> = {
   "Credit control": ["customers.view"],
   "Price levels": ["products.view"],
   "Selling units": ["products.view"],
+  "Wines & spirits": ["products.view"],
   Employees: ["employees.manage"],
   Suppliers: ["suppliers.view"],
   Purchases: ["purchases.view"],
@@ -106,6 +108,7 @@ const navigationModules: Record<string, string> = {
   "Credit control": "credit",
   "Price levels": "pricelevels",
   "Selling units": "units",
+  "Wines & spirits": "liquor",
   Pharmacy: "pharmacy",
   Payroll: "payroll",
   Expenses: "expenses",
@@ -131,6 +134,7 @@ const navigation = [
   { name: "Credit control", icon: <HandCoins size={18} strokeWidth={1.9} /> },
   { name: "Price levels", icon: <Layers size={18} strokeWidth={1.9} /> },
   { name: "Selling units", icon: <Scale size={18} strokeWidth={1.9} /> },
+  { name: "Wines & spirits", icon: <Wine size={18} strokeWidth={1.9} /> },
   { name: "Pharmacy", icon: <Pill size={18} strokeWidth={1.9} /> },
   { name: "Customers", icon: <Users size={18} strokeWidth={1.9} /> },
   { name: "Employees", icon: <UserCog size={18} strokeWidth={1.9} /> },
@@ -437,6 +441,8 @@ function App() {
             <PriceLevelsWorkspace />
           ) : activePage === "Selling units" ? (
             <UnitsWorkspace />
+          ) : activePage === "Wines & spirits" ? (
+            <LiquorWorkspace />
           ) : activePage === "Pharmacy" ? (
             <PharmacyWorkspace />
           ) : activePage === "Payroll" ? (

@@ -21,6 +21,7 @@ export const PERMISSION_CATALOG = {
   "sales.edit": "Edit completed sales",
   "sales.void": "Void sales and issue refunds",
   "sales.below_margin": "Sell below the minimum profit margin",
+  "liquor.override_hours": "Sell alcohol outside the set selling hours",
   "payments.view": "View all payments",
   "payments.create": "Record payments against sales",
   "expenses.view": "View expenses",

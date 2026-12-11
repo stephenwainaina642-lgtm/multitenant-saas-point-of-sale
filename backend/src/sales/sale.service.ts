@@ -8,6 +8,7 @@ import { signDocument } from "../etims/signing.js";
 import { afterSale, checkPrescriptions, pharmacyEnabled, recordShaShare, type Dispensing } from "../pharmacy/pharmacy.js";
 import { checkedPaymentReference, isMpesaClash, MPESA_CLASH_MESSAGE } from "../lib/mpesa.js";
 import { enforceMarginFloor } from "../pricing/margin.js";
+import { enforceLiquorRules } from "../liquor/liquor.service.js";
 import {
   priceSale,
   enteredSaleDiscount,
@@ -282,6 +283,8 @@ type CreateSaleOptions = {
   shaCover?: number | undefined;
   /** Price levels module: stop a line selling under the business's minimum margin (set when the seller lacks sales.below_margin). */
   enforceMargin?: boolean | undefined;
+  /** Wines & spirits module: set for till sales. The seller confirmed the customer's age; may sell outside the set hours. */
+  liquor?: { ageConfirmed: boolean; canOverrideHours: boolean } | undefined;
 };
 
 type SaleRecord = {
@@ -440,6 +443,9 @@ async function createBusinessSaleCore(
         ...(options.pricesIncludeVat !== undefined && { pricesIncludeVat: options.pricesIncludeVat }),
         ...(options.trustedPrices && { trustedPrices: true }),
       });
+      const liquorCheck = options.liquor
+        ? await enforceLiquorRules(tx, bizId, lines.map((l) => l.productId), { ageConfirmed: options.liquor.ageConfirmed, canOverrideHours: options.liquor.canOverrideHours, offline: !!data.offlineSoldAt })
+        : null;
       if (options.enforceMargin) await enforceMarginFloor(tx, bizId, lines, parseMoney(saleDiscountInput ?? 0, "Discount"));
       const amountPaid = parseMoney(data.amountPaid ?? 0, "Amount paid");
 
@@ -594,6 +600,9 @@ async function createBusinessSaleCore(
         },
         include: { items: { include: { product: { select: { publicId: true } } } } },
       });
+      if (liquorCheck && options.liquor?.ageConfirmed) {
+        await tx.$executeRaw`insert into sale_age_checks (sale_id, business_id, confirmed_by, min_age) values (${sale.id}, ${bizId}, ${BigInt(salespersonId)}, ${liquorCheck.minAge})`;
+      }
 
       if (amountPaid > 0n) {
         const method = data.paymentMethod!.trim().toLowerCase();

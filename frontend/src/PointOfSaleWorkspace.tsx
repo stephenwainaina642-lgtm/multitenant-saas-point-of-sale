@@ -32,6 +32,7 @@ type Product = {
   categoryName?: string | null;
   isActive: boolean;
   taxClass?: string;
+  isAlcohol?: boolean;
 };
 
 type CartItem = {
@@ -93,6 +94,13 @@ export default function PointOfSaleWorkspace() {
   const [customerPoints, setCustomerPoints] = useState(0);
   const [levelPrices, setLevelPrices] = useState<Record<string, string>>({});
   const [levelName, setLevelName] = useState("");
+  // Wines & spirits pack: the rules for alcohol on this sale.
+  const [liquor, setLiquor] = useState<{ ageCheck: boolean; minAge: number; hoursMode: string; openTime: string; closeTime: string; insideHours: boolean; licenceDaysLeft: number | null } | null>(null);
+  const [ageConfirmed, setAgeConfirmed] = useState(false);
+  const hasAlcohol = cart.some((c) => c.product.isAlcohol);
+  useEffect(() => { if (!hasAlcohol) setAgeConfirmed(false); }, [hasAlcohol]);
+  const outsideHours = !!liquor && liquor.hoursMode !== "off" && !liquor.insideHours;
+  const hoursBlocked = outsideHours && liquor!.hoursMode === "block" && !can("liquor.override_hours");
   const [redeemInput, setRedeemInput] = useState("");
   const [layby, setLayby] = useState(false);
   const [laybyDue, setLaybyDue] = useState("");
@@ -284,6 +292,10 @@ export default function PointOfSaleWorkspace() {
     if (stkRequest?.status === "paid") { setAmountPaidManuallyEdited(true); setAmountPaid(plainAmount(Number(stkRequest.amount))); }
   }, [stkRequest?.status, stkRequest?.amount]);
 
+  useEffect(() => {
+    if (!hasModule("liquor") || !navigator.onLine) return;
+    apiRequest<NonNullable<typeof liquor>>("/liquor/settings", { token, businessId }).then((r) => setLiquor(r.data ?? null)).catch(() => undefined);
+  }, [token, businessId, hasAlcohol]);
   useEffect(() => {
     setLevelPrices({}); setLevelName("");
     if (!hasModule("pricelevels") || !customerId || !navigator.onLine) return;
@@ -613,6 +625,12 @@ export default function PointOfSaleWorkspace() {
       if (rxLines.some((c) => rxMap.get(c.product.id)) && !disp.patientIdNo.trim()) { setError("A controlled drug needs the patient's ID number."); return; }
     }
 
+    // Wines & spirits: the age check and the selling hours, before anything is saved.
+    if (hasAlcohol && liquor) {
+      if (hoursBlocked) { setError(`Alcohol cannot be sold outside your selling hours (${liquor.openTime} to ${liquor.closeTime}). Ask a manager.`); return; }
+      if (liquor.ageCheck && !ageConfirmed) { setError(`Confirm the customer is ${liquor.minAge} or older before selling alcohol.`); return; }
+    }
+
     // Price levels: tell the cashier now if a price is under the minimum margin (the server would refuse it later).
     if (hasModule("pricelevels") && navigator.onLine && !can("sales.below_margin")) {
       try {
@@ -625,6 +643,7 @@ export default function PointOfSaleWorkspace() {
     const payload = {
       discount: Math.round((manualDiscount + offerTotal + levelExtra) * 100) / 100,
       ...(pointsToUse > 0 && { redeemPoints: pointsToUse }),
+      ...(hasAlcohol && ageConfirmed && { ageConfirmed: true }),
       ...(layby && { layby: true, ...(laybyDue && { laybyDueDate: laybyDue }) }),
       tax: vatOn ? 0 : taxValue,
       amountPaid: paid + sha,
@@ -1063,6 +1082,18 @@ export default function PointOfSaleWorkspace() {
                 <textarea value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={1000} placeholder="Anything to remember about this sale" />
               </label>
             </details>
+
+            {hasAlcohol && liquor && (
+              <div className="pos-liquor" role="group" aria-label="Alcohol on this sale">
+                {liquor.ageCheck && (
+                  <label className="pos-liquor-check"><input type="checkbox" checked={ageConfirmed} onChange={(e) => setAgeConfirmed(e.target.checked)} /> I have checked the customer's ID: they are {liquor.minAge} or older</label>
+                )}
+                {outsideHours && <p className={hoursBlocked ? "pos-liquor-bad" : "pos-liquor-warn"}>{hoursBlocked ? "Alcohol sales are closed" : "Outside your selling hours"} ({liquor.openTime} to {liquor.closeTime}).{hoursBlocked ? " A manager must approve this sale." : ""}</p>}
+              </div>
+            )}
+            {liquor && liquor.licenceDaysLeft !== null && liquor.licenceDaysLeft <= 30 && (
+              <p className="pos-liquor-warn">{liquor.licenceDaysLeft < 0 ? "Your liquor licence has expired." : `Your liquor licence expires in ${liquor.licenceDaysLeft} day${liquor.licenceDaysLeft === 1 ? "" : "s"}.`} Renew it with your county.</p>
+            )}
 
             <button className="pos-primary-button pos-complete-button" type="submit" disabled={saving || loading || previewing || cart.length === 0}>
               {saving ? "Saving…" : cart.length === 0 ? "Add a product to start" : `Complete sale · ${money(total)}`}
