@@ -6,10 +6,11 @@ import { money } from "./money";
 
 /** Shows sales still on this device and lets the cashier retry or discard the ones the server rejected. */
 export default function SyncBadge() {
-  const queue = useOutbox();
+  const here = sessionStorage.getItem("pos_business_id");
+  // Only this business's sales. Sales saved for another business stay on the device untouched and are sent when someone signs in to that business.
+  const queue = useOutbox().filter((q) => !here || q.businessId === here);
   const [open, setOpen] = useState(false);
   if (queue.length === 0) return null;
-  const here = sessionStorage.getItem("pos_business_id");
   const failed = queue.filter((q) => q.status === "failed").length;
   const waiting = queue.length - failed;
   return (
@@ -32,7 +33,6 @@ export default function SyncBadge() {
                     {new Date(q.createdAt).toLocaleTimeString("en-KE", { timeStyle: "short" })}
                     <div className="inventory-muted">
                       {q.status === "failed" ? `Rejected: ${q.error}`
-                        : here && q.businessId !== here ? "This sale belongs to another business. Sign in to that business to send it."
                         : q.attempts > 0 ? `Waiting to retry. ${q.error ?? "No connection."}` : "Sending…"}
                     </div>
                   </div>

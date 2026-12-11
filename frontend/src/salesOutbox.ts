@@ -61,8 +61,11 @@ if (typeof window !== "undefined") {
 export function useOutbox(): QueuedSale[] {
   return useSyncExternalStore(subscribe, read, read);
 }
-/** Sales that have not reached the server (waiting or failed). */
-export const unsyncedCount = () => read().length;
+/** Sales of the signed-in business that have not reached the server (waiting or failed). Other businesses' sales are not counted: they cannot be sent from this session. */
+export const unsyncedCount = () => {
+  const here = typeof sessionStorage !== "undefined" ? sessionStorage.getItem("pos_business_id") : null;
+  return read().filter((q) => !here || q.businessId === here).length;
+};
 
 export function enqueueSale(sale: Omit<QueuedSale, "status" | "attempts" | "createdAt">) {
   write([...read(), { ...sale, createdAt: Date.now(), status: "waiting", attempts: 0 }]);
