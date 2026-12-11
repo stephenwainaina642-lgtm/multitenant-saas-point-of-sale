@@ -9,6 +9,20 @@ const count = async (table: string, businessId: string) =>
 describe("CSV import (products and customers)", () => {
   beforeAll(resetData);
 
+  it("explains a barcode that a spreadsheet app turned into scientific notation", async () => {
+    const t = await registerTenant("Sci Shop");
+    const rows = [
+      { name: "A", barcode: "2E+12", sellingPrice: "10" },
+      { name: "B", barcode: "2E+12", sellingPrice: "10" },
+      { name: "C", sku: "1.5E+11", sellingPrice: "10" },
+      { name: "D", barcode: "ABC-2E12", sellingPrice: "10" },
+    ];
+    const res = await post("/import/products", t, { rows, dryRun: true });
+    const msgs = res.body.data.errors.map((e: { row: number; message: string }) => `${e.row}:${e.message.slice(0, 36)}`);
+    expect(msgs).toEqual(['1:"2E+12" looks like a long number that', '2:"2E+12" looks like a long number that', '3:"1.5E+11" looks like a long number th']);
+    expect(res.body.data.valid).toBe(1);
+  });
+
   it("imports products with exact money and quantities, opening-stock movements and an audit entry", async () => {
     const t = await registerTenant("Import Shop");
     const rows = [

@@ -124,6 +124,10 @@ export async function importProducts(businessId: bigint, userId: bigint, input: 
     for (const [key, label, value] of [["name", "Name", name], ["sku", "SKU", sku], ["barcode", "Barcode", barcode]] as const) {
       if (!value) continue;
       const k = value.toLowerCase();
+      if (key !== "name" && /^\d(\.\d+)?e\+\d+$/i.test(value)) {
+        c.fail(label, `"${value}" looks like a long number that a spreadsheet app shortened. Format that column as Text in your sheet, or leave it empty, then save the CSV again`);
+        continue;
+      }
       if (taken[key].has(k)) c.fail(label, `"${value}" already exists in this business`);
       else if (seen[key].has(k)) c.fail(label, `"${value}" appears more than once in this file`);
       seen[key].add(k);
