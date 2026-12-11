@@ -126,3 +126,6 @@
 .pos-liquor-warn, .pos-liquor-bad { margin: 0; font-size: 13px; font-weight: 600; }
 .pos-liquor-warn { color: #7a5200; }
 .pos-liquor-bad { color: #b3261e; }
+
+.hw-pos-site { border: 1px solid #c6d2ca; border-radius: 12px; padding: 10px 12px; display: grid; gap: 6px; font-size: 13px; }
+.hw-pos-site select { padding: 9px 11px; border-radius: 10px; border: 1px solid #aebbb3; font-size: 14px; background: #fff; }

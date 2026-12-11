@@ -9,6 +9,7 @@ import { afterSale, checkPrescriptions, pharmacyEnabled, recordShaShare, type Di
 import { checkedPaymentReference, isMpesaClash, MPESA_CLASH_MESSAGE } from "../lib/mpesa.js";
 import { enforceMarginFloor } from "../pricing/margin.js";
 import { enforceLiquorRules } from "../liquor/liquor.service.js";
+import { checkSiteForSale } from "../hardware/hardware.service.js";
 import {
   priceSale,
   enteredSaleDiscount,
@@ -285,6 +286,8 @@ type CreateSaleOptions = {
   enforceMargin?: boolean | undefined;
   /** Wines & spirits module: set for till sales. The seller confirmed the customer's age; may sell outside the set hours. */
   liquor?: { ageConfirmed: boolean; canOverrideHours: boolean } | undefined;
+  /** Hardware module: the customer's site this sale is for (public id). Its credit limit is checked. */
+  siteId?: string | undefined;
 };
 
 type SaleRecord = {
@@ -463,6 +466,7 @@ async function createBusinessSaleCore(
       }
 
       const balanceDue = total - amountPaid;
+      const siteInternalId = options.siteId ? await checkSiteForSale(tx, bizId, options.siteId, customer ? customer.id : null, balanceDue) : null;
 
       if (data.layby) {
         const [m] = await tx.$queryRaw<{ ok: boolean }[]>`select ('layby' = any(modules)) as ok from businesses where id = ${bizId}`;
@@ -600,6 +604,9 @@ async function createBusinessSaleCore(
         },
         include: { items: { include: { product: { select: { publicId: true } } } } },
       });
+      if (siteInternalId !== null) {
+        await tx.$executeRaw`insert into sale_sites (sale_id, business_id, site_id) values (${sale.id}, ${bizId}, ${siteInternalId})`;
+      }
       if (liquorCheck && options.liquor?.ageConfirmed) {
         await tx.$executeRaw`insert into sale_age_checks (sale_id, business_id, confirmed_by, min_age) values (${sale.id}, ${bizId}, ${BigInt(salespersonId)}, ${liquorCheck.minAge})`;
       }

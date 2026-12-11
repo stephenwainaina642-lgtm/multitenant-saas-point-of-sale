@@ -126,6 +126,7 @@ export async function createSaleController(
       offlineSoldAt,
       redeemPoints,
       ageConfirmed,
+      siteId,
       layby,
       laybyDueDate,
       channel,
@@ -216,6 +217,7 @@ export async function createSaleController(
       },
       {
         branchId: req.branchId,
+        ...(typeof siteId === "string" && siteId !== "" && { siteId }),
         liquor: { ageConfirmed: ageConfirmed === true, canOverrideHours: req.permissions?.has("liquor.override_hours") ?? false },
         // A sale made offline has already happened, so the floor cannot be applied when it syncs.
         ...(!req.permissions?.has("sales.below_margin") && (offlineSoldAt === undefined || offlineSoldAt === null) && { enforceMargin: true }),

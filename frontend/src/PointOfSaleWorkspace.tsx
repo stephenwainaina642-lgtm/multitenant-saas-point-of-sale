@@ -97,6 +97,8 @@ export default function PointOfSaleWorkspace() {
   // Wines & spirits pack: the rules for alcohol on this sale.
   const [liquor, setLiquor] = useState<{ ageCheck: boolean; minAge: number; hoursMode: string; openTime: string; closeTime: string; insideHours: boolean; licenceDaysLeft: number | null } | null>(null);
   const [ageConfirmed, setAgeConfirmed] = useState(false);
+  const [sites, setSites] = useState<{ id: string; name: string; creditLimit: string; owed: string }[]>([]);
+  const [siteId, setSiteId] = useState("");
   const hasAlcohol = cart.some((c) => c.product.isAlcohol);
   useEffect(() => { if (!hasAlcohol) setAgeConfirmed(false); }, [hasAlcohol]);
   const outsideHours = !!liquor && liquor.hoursMode !== "off" && !liquor.insideHours;
@@ -296,6 +298,14 @@ export default function PointOfSaleWorkspace() {
     if (!hasModule("liquor") || !navigator.onLine) return;
     apiRequest<NonNullable<typeof liquor>>("/liquor/settings", { token, businessId }).then((r) => setLiquor(r.data ?? null)).catch(() => undefined);
   }, [token, businessId, hasAlcohol]);
+  useEffect(() => {
+    setSites([]); setSiteId("");
+    if (!hasModule("hardware") || !customerId || !navigator.onLine) return;
+    let active = true;
+    apiRequest<{ id: string; name: string; creditLimit: string; owed: string }[]>(`/hardware/sites?customerId=${customerId}`, { token, businessId })
+      .then((r) => { if (active) setSites(r.data ?? []); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [customerId, token, businessId]);
   useEffect(() => {
     setLevelPrices({}); setLevelName("");
     if (!hasModule("pricelevels") || !customerId || !navigator.onLine) return;
@@ -644,6 +654,7 @@ export default function PointOfSaleWorkspace() {
       discount: Math.round((manualDiscount + offerTotal + levelExtra) * 100) / 100,
       ...(pointsToUse > 0 && { redeemPoints: pointsToUse }),
       ...(hasAlcohol && ageConfirmed && { ageConfirmed: true }),
+      ...(siteId && navigator.onLine && { siteId }),
       ...(layby && { layby: true, ...(laybyDue && { laybyDueDate: laybyDue }) }),
       tax: vatOn ? 0 : taxValue,
       amountPaid: paid + sha,
@@ -1082,6 +1093,16 @@ export default function PointOfSaleWorkspace() {
                 <textarea value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={1000} placeholder="Anything to remember about this sale" />
               </label>
             </details>
+
+            {sites.length > 0 && (
+              <label className="hw-pos-site">
+                <span>Building site (optional)</span>
+                <select value={siteId} onChange={(e) => setSiteId(e.target.value)}>
+                  <option value="">No site</option>
+                  {sites.map((x) => <option key={x.id} value={x.id}>{x.name}{Number(x.creditLimit) ? ` · owes ${money(x.owed)} of ${money(x.creditLimit)}` : ""}</option>)}
+                </select>
+              </label>
+            )}
 
             {hasAlcohol && liquor && (
               <div className="pos-liquor" role="group" aria-label="Alcohol on this sale">
