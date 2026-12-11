@@ -12,7 +12,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export type RowError = { row: number; field: string; message: string };
 export type PriceChange = { row: number; name: string; sku: string | null; oldSelling: string; newSelling: string; oldCost: string; newCost: string; belowCost: boolean };
-export type ImportResult = { dryRun: boolean; total: number; valid: number; created: number; errors: RowError[]; newCategories?: string[]; changes?: PriceChange[]; unchanged?: number };
+export type ImportResult = { dryRun: boolean; total: number; valid: number; created: number; errors: RowError[]; newCategories?: string[]; changes?: PriceChange[]; unchanged?: number; skipped?: number; skippedNames?: string[] };
 
 type Raw = Record<string, unknown>;
 
@@ -75,8 +75,11 @@ type ProductRow = {
   costPrice: string; sellingPrice: string; stockQuantity: string; minimumStock: string; unitOfMeasure: string; taxClass: string; category: string | null;
 };
 
-export async function importProducts(businessId: bigint, userId: bigint, input: unknown, dryRun: boolean, branchId?: bigint): Promise<ImportResult> {
+/** With skipExisting, a row whose name, SKU or barcode already belongs to a product (active or archived) is left out instead of being an error. */
+export async function importProducts(businessId: bigint, userId: bigint, input: unknown, dryRun: boolean, branchId?: bigint, options?: { skipExisting?: boolean }): Promise<ImportResult> {
   const raw = rowsOf(input);
+  const skippedNames: string[] = [];
+  let skipped = 0;
   const existing = await prisma.product.findMany({
     where: { businessId, isActive: true },
     select: { name: true, sku: true, barcode: true },
@@ -110,6 +113,11 @@ export async function importProducts(businessId: bigint, userId: bigint, input: 
     if (!name && cell(row, "name") === undefined) c.fail("Name", "is required");
     const sku = text(c, row, "sku", "SKU", 100);
     const barcode = text(c, row, "barcode", "Barcode", 100);
+    if (options?.skipExisting && ((name && taken.name.has(name.toLowerCase())) || (sku && taken.sku.has(sku.toLowerCase())) || (barcode && taken.barcode.has(barcode.toLowerCase())))) {
+      skipped += 1;
+      if (skippedNames.length < 20) skippedNames.push(name ?? sku ?? barcode ?? `row ${i + 1}`);
+      return;
+    }
     const description = text(c, row, "description", "Description", 2000);
     const unit = text(c, row, "unitOfMeasure", "Unit of measure", 50) ?? "piece";
     const category = text(c, row, "category", "Category", 150);
@@ -145,9 +153,9 @@ export async function importProducts(businessId: bigint, userId: bigint, input: 
     if (p.category && !byName.has(p.category.toLowerCase()) && !newNames.has(p.category.toLowerCase())) newNames.set(p.category.toLowerCase(), p.category);
   }
 
-  const result: ImportResult = { dryRun, total: raw.length, valid: good.length, created: 0, errors, newCategories: [...newNames.values()] };
+  const result: ImportResult = { dryRun, total: raw.length, valid: good.length, created: 0, errors, newCategories: [...newNames.values()], ...(skipped > 0 && { skipped, skippedNames }) };
   // All or nothing: a file with any problem creates nothing, so it can simply be fixed and re-sent.
-  if (dryRun || errors.length) return result;
+  if (dryRun || errors.length || good.length === 0) return result;
 
   await prisma.$transaction(async (tx) => {
     for (const [key, name] of newNames) {

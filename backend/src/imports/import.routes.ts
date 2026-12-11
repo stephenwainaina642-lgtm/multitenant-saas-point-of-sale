@@ -14,14 +14,14 @@ const run =
   async (req: BusinessRequest, res: Response, next: NextFunction) => {
     try {
       if (!req.businessId) throw new AppError(400, "Business context is required");
-      const { rows, dryRun } = req.body ?? {};
-      const result = await fn(req.businessId, BigInt(req.user!.userId), rows, dryRun === true, req.branchId);
+      const { rows, dryRun, skipExisting } = req.body ?? {};
+      const result = await fn(req.businessId, BigInt(req.user!.userId), rows, dryRun === true, req.branchId, { skipExisting: skipExisting === true });
       const failed = result.errors.length > 0;
       res.status(failed ? 422 : result.dryRun ? 200 : 201).json({
         success: !failed,
         message: failed
           ? `Nothing was imported: ${result.errors.length} problem(s) found. Fix them and send the file again.`
-          : result.dryRun ? "All rows are valid" : `${result.created} imported`,
+          : result.dryRun ? "All rows are valid" : `${result.created} imported${result.skipped ? `, ${result.skipped} already existed and were skipped` : ""}`,
         data: result,
       });
     } catch (error) {

@@ -4,7 +4,7 @@ import { ApiError, apiRequest } from "./api/client";
 type Kind = "products" | "customers" | "prices";
 type RowError = { row: number; field: string; message: string };
 type Change = { row: number; name: string; sku: string | null; oldSelling: string; newSelling: string; oldCost: string; newCost: string; belowCost: boolean };
-type Result = { dryRun: boolean; total: number; valid: number; created: number; errors: RowError[]; newCategories?: string[]; changes?: Change[]; unchanged?: number };
+type Result = { dryRun: boolean; total: number; valid: number; created: number; errors: RowError[]; newCategories?: string[]; changes?: Change[]; unchanged?: number; skipped?: number; skippedNames?: string[] };
 type ExistingProduct = { name: string; sku?: string | null; sellingPrice: number | string; costPrice?: number | string };
 
 const COLUMNS: Record<Kind, { key: string; label: string; aliases: string[] }[]> = {
@@ -79,6 +79,7 @@ export default function ImportPanel({ kind, onImported, existing }: Props) {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [unknownColumns, setUnknownColumns] = useState<string[]>([]);
+  const [skipExisting, setSkipExisting] = useState(false);
 
   const token = () => sessionStorage.getItem("pos_token") || "";
   const businessId = () => sessionStorage.getItem("pos_business_id") || "";
@@ -89,7 +90,7 @@ export default function ImportPanel({ kind, onImported, existing }: Props) {
 
   async function call(payload: Record<string, string>[], dryRun: boolean): Promise<Result | null> {
     try {
-      const r = await apiRequest<Result>(`/import/${kind}`, { method: "POST", token: token(), businessId: businessId(), body: { rows: payload, dryRun } });
+      const r = await apiRequest<Result>(`/import/${kind}`, { method: "POST", token: token(), businessId: businessId(), body: { rows: payload, dryRun, ...(kind === "products" && skipExisting && { skipExisting: true }) } });
       return r.data ?? null;
     } catch (err) {
       if (err instanceof ApiError && err.data) { setMessage(err.message); return err.data as Result; }
@@ -125,6 +126,19 @@ export default function ImportPanel({ kind, onImported, existing }: Props) {
     setRows(data);
     setBusy(true);
     setResult(await call(data, true));
+    setBusy(false);
+  }
+
+  async function recheck(next: boolean) {
+    setSkipExisting(next);
+    if (!rows) return;
+    setBusy(true); setMessage("");
+    try {
+      const r = await apiRequest<Result>(`/import/${kind}`, { method: "POST", token: token(), businessId: businessId(), body: { rows, dryRun: true, ...(kind === "products" && next && { skipExisting: true }) } });
+      setResult(r.data ?? null);
+    } catch (err) {
+      if (err instanceof ApiError && err.data) { setMessage(err.message); setResult(err.data as Result); } else setMessage(err instanceof Error ? err.message : "The check failed.");
+    }
     setBusy(false);
   }
 
@@ -174,6 +188,12 @@ export default function ImportPanel({ kind, onImported, existing }: Props) {
             <button type="button" className="button-secondary" onClick={template}>{isPrices ? "Download current prices" : "Download template"}</button>
           </p>
           <input type="file" accept=".csv,text/csv" onChange={(e) => void choose(e.target.files?.[0])} aria-label="Choose CSV file" />
+          {kind === "products" && (
+            <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <input type="checkbox" checked={skipExisting} onChange={(e) => void recheck(e.target.checked)} />
+              <span>Skip products that already exist (matched by name, SKU or barcode)</span>
+            </label>
+          )}
           {unknownColumns.length > 0 && <p style={{ margin: 0, color: "#8a6d00" }}>Ignored columns: {unknownColumns.join(", ")}</p>}
           {message && <p role="status" style={{ margin: 0, color: result && result.errors.length ? "#b42318" : "#067647" }}>{message}</p>}
           {busy && <p style={{ margin: 0 }}>Checking...</p>}
@@ -193,6 +213,10 @@ export default function ImportPanel({ kind, onImported, existing }: Props) {
               </div>
               <small>Row numbers match your spreadsheet (row 1 is the header).</small>
             </div>
+          )}
+
+          {result && (result.skipped ?? 0) > 0 && result.errors.length === 0 && (
+            <p style={{ margin: 0, color: "#59665d" }}>{result.skipped} product{result.skipped === 1 ? "" : "s"} already exist{result.skipped === 1 ? "s" : ""} and will be skipped{result.skippedNames && result.skippedNames.length ? `, for example ${result.skippedNames.slice(0, 3).join(", ")}` : ""}.{result.valid === 0 ? " There is nothing new to import." : ""}</p>
           )}
 
           {ok && isPrices && result!.changes && result!.changes.length > 0 && (

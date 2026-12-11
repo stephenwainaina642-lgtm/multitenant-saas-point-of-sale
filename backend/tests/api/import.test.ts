@@ -9,6 +9,32 @@ const count = async (table: string, businessId: string) =>
 describe("CSV import (products and customers)", () => {
   beforeAll(resetData);
 
+  it("can skip products that already exist instead of failing the whole file", async () => {
+    const t = await registerTenant("Skip Shop");
+    await createProduct(t, { name: "Tusker Lager 500ml", sku: "TUS-5", costPrice: 155, sellingPrice: 220 });
+    const rows = [
+      { name: "tusker lager 500ml", sku: "NEW-1", sellingPrice: "220" }, // same name, other capitals
+      { name: "Fresh name", sku: "TUS-5", sellingPrice: "50" }, // same SKU
+      { name: "Brand new", sku: "NEW-3", barcode: "B-3", sellingPrice: "100", stockQuantity: "5" },
+      { name: "Another new", sellingPrice: "70" },
+    ];
+    const strict = await post("/import/products", t, { rows, dryRun: true });
+    expect(strict.status).toBe(422);
+    const dry = await post("/import/products", t, { rows, dryRun: true, skipExisting: true });
+    expect(dry.status, JSON.stringify(dry.body)).toBe(200);
+    expect(dry.body.data).toMatchObject({ total: 4, valid: 2, skipped: 2, errors: [] });
+    const res = await post("/import/products", t, { rows, skipExisting: true });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    expect(res.body.data).toMatchObject({ created: 2, skipped: 2 });
+    expect(await count("products", t.businessId)).toBe(3);
+    const again = await post("/import/products", t, { rows, skipExisting: true });
+    expect(again.body.data).toMatchObject({ created: 0, valid: 0, skipped: 4 });
+    expect(await count("products", t.businessId)).toBe(3);
+    // duplicates inside the file are still an error
+    const twice = await post("/import/products", t, { rows: [{ name: "Dup", sellingPrice: "1" }, { name: "Dup", sellingPrice: "1" }], skipExisting: true });
+    expect(twice.status).toBe(422);
+  });
+
   it("explains a barcode that a spreadsheet app turned into scientific notation", async () => {
     const t = await registerTenant("Sci Shop");
     const rows = [
