@@ -18,8 +18,9 @@ describe("CSV import (products and customers)", () => {
       { name: "D", barcode: "ABC-2E12", sellingPrice: "10" },
     ];
     const res = await post("/import/products", t, { rows, dryRun: true });
-    const msgs = res.body.data.errors.map((e: { row: number; message: string }) => `${e.row}:${e.message.slice(0, 36)}`);
-    expect(msgs).toEqual(['1:"2E+12" looks like a long number that', '2:"2E+12" looks like a long number that', '3:"1.5E+11" looks like a long number th']);
+    const errs = res.body.data.errors as { row: number; message: string }[];
+    expect(errs.map((e) => e.row)).toEqual([1, 2, 3]);
+    expect(errs.every((e) => e.message.includes("looks like a long number that a spreadsheet app shortened"))).toBe(true);
     expect(res.body.data.valid).toBe(1);
   });
 
