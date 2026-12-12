@@ -56,7 +56,7 @@ export default function HotelWorkspace() {
   const [ticket, setTicket] = useState<{ table: string; at: string; lines: { name: string; quantity: string; note: string | null; addons: string[] }[] } | null>(null);
 
   const loadTables = useCallback(async () => {
-    try { setTables(await call<TableRow[]>("/tables")); } catch (e) { fail(e); } finally { setLoading(false); }
+    try { setTables([...(await call<TableRow[]>("/tables"))].sort((x, y) => x.name.localeCompare(y.name, "en", { numeric: true, sensitivity: "base" }))); } catch (e) { fail(e); } finally { setLoading(false); }
   }, []);
   const loadExtras = useCallback(async () => {
     try {
@@ -171,7 +171,7 @@ export default function HotelWorkspace() {
           {tables.map((t) => (
             <button type="button" key={t.id} className={`hotel-table${t.openOrder ? " busy" : ""}${tableId === t.id ? " active" : ""}`} onClick={() => void pick(t)}>
               <strong>{t.name}</strong>
-              <span>{t.openOrder ? `${t.openOrder.guestName || "Guest"} · ${money(Number(t.openOrder.runningTotal))}` : `Free${t.seats ? ` · ${t.seats} seats` : ""}`}</span>
+              <span>{t.openOrder ? `${t.openOrder.guestName || "Guest"} · ${money(Number(t.openOrder.runningTotal))}` : `Free${t.seats ? ` · ${t.seats} ${t.seats === 1 ? "seat" : "seats"}` : ""}`}</span>
             </button>
           ))}
           {!loading && tables.length === 0 && <p className="inventory-muted">No tables yet.{can("products.manage") ? " Add your first one below." : " Ask a manager to add tables."}</p>}
