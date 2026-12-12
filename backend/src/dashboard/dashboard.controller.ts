@@ -4,6 +4,7 @@ import prisma from "../lib/prisma.js";
 import { AppError } from "../lib/errors.js";
 import { isValidTimeZone } from "../lib/timezone.js";
 import { getDashboard } from "./dashboard.service.js";
+import { getHighlights } from "./highlights.js";
 
 export async function getDashboardController(req: BusinessRequest, res: Response, next: NextFunction) {
   try {
@@ -21,11 +22,12 @@ export async function getDashboardController(req: BusinessRequest, res: Response
       seeStock: has("products.view"),
       seePayables: has("purchases.view"),
     });
+    const highlights = await getHighlights({ businessId: req.businessId, branchId: req.branchId ?? null, userId: BigInt(req.user!.userId) }, req.businessModules ?? [], has);
     res.status(200).json({
       success: true,
       message: "Dashboard retrieved successfully",
       // Fresh on every load, so the screens follow a role change without signing in again.
-      data: { ...data, permissions: Array.from(req.permissions ?? []).sort(), modules: req.businessModules ?? [] },
+      data: { ...data, highlights, permissions: Array.from(req.permissions ?? []).sort(), modules: req.businessModules ?? [] },
     });
   } catch (error) {
     next(error);

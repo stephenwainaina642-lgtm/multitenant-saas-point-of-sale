@@ -1,0 +1,18 @@
+.dh { margin: 0 0 18px; }
+.dh-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 0 2px 10px; }
+.dh-head h2 { margin: 0; font-size: 15px; color: #202d24; }
+.dh-head p { margin: 0; font-size: 12.5px; color: #5d6d63; }
+.dh-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.dh-card { appearance: none; text-align: left; display: grid; gap: 4px; padding: 13px 14px 13px 16px; border: 1px solid #d3ddd6; border-left-width: 5px; border-radius: 12px; background: #fff; cursor: pointer; font: inherit; color: inherit; min-width: 0; }
+.dh-card:hover { border-color: #98a89e; }
+.dh-card:focus-visible { outline: 3px solid #176b4d; outline-offset: 2px; }
+.dh-card.ok { border-left-color: #2f9461; }
+.dh-card.info { border-left-color: #6d8fc4; }
+.dh-card.warn { border-left-color: #d08a1c; }
+.dh-card.bad { border-left-color: #c93a2e; }
+.dh-label { font-size: 12.5px; font-weight: 600; color: #3c4d42; }
+.dh-value { font: 800 22px/1.1 Manrope, system-ui, sans-serif; letter-spacing: -.5px; color: #202d24; overflow-wrap: anywhere; }
+.dh-card.bad .dh-value { color: #b3261e; }
+.dh-card.warn .dh-value { color: #8a5a00; }
+.dh-note { font-size: 12px; color: #5d6d63; }
+@media (max-width: 560px) { .dh-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .dh-value { font-size: 19px; } }

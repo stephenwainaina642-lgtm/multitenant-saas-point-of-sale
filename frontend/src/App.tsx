@@ -22,6 +22,7 @@ import LiquorWorkspace from "./LiquorWorkspace";
 import HardwareWorkspace from "./HardwareWorkspace";
 import BeautyWorkspace from "./BeautyWorkspace";
 import MembershipsWorkspace from "./MembershipsWorkspace";
+import DashboardHighlights, { type Highlight } from "./DashboardHighlights";
 import PharmacyWorkspace from "./PharmacyWorkspace";
 import PayrollWorkspace from "./PayrollWorkspace";
 import VoiceAssistantPanel from "./VoiceAssistantPanel";
@@ -169,6 +170,7 @@ const navigation = [
 type DashboardData = {
   permissions?: string[];
   modules?: string[];
+  highlights?: Highlight[];
   timeZone: string;
   sales: { today: { count: number; revenue: number }; thisMonth: { count: number; revenue: number }; allTime: { count: number; revenue: number } } | null;
   receivables: { outstanding: number; unpaidSales: number } | null;
@@ -543,6 +545,8 @@ function App() {
               <div className="metric-line orange-line"><i /></div>
             </article>
           </section>
+
+          <DashboardHighlights tiles={dashboard?.highlights ?? []} onOpen={setActivePage} />
 
           <section className="middle-grid">
             <article className="panel sales-panel">
