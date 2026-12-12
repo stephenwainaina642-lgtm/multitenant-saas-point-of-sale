@@ -35,6 +35,21 @@ describe("CSV import (products and customers)", () => {
     expect(twice.status).toBe(422);
   });
 
+  it("imports made-to-order dishes that keep no stock, and rejects a bad value or a stock count on one", async () => {
+    const t = await registerTenant("Kitchen Import");
+    const rows = [
+      { name: "Chapati & Beans", sellingPrice: "120", madeToOrder: "yes" },
+      { name: "Ugali Fish", sellingPrice: "650", costPrice: "300", madeToOrder: "TRUE", stockQuantity: "" },
+      { name: "Soda Crate Item", sellingPrice: "80", stockQuantity: "24", madeToOrder: "no" },
+    ];
+    const res = await post("/import/products", t, { rows });
+    expect(res.status).toBe(201);
+    const flags = await query<{ name: string; tracks_stock: boolean }>(`select name, tracks_stock from products where business_id = $1 and name in ('Chapati & Beans', 'Ugali Fish', 'Soda Crate Item') order by name`, [t.businessId]);
+    expect(flags).toEqual([{ name: "Chapati & Beans", tracks_stock: false }, { name: "Soda Crate Item", tracks_stock: true }, { name: "Ugali Fish", tracks_stock: false }]);
+    const bad = await post("/import/products", t, { rows: [{ name: "Odd One", sellingPrice: "10", madeToOrder: "maybe" }, { name: "Odd Two", sellingPrice: "10", stockQuantity: "5", madeToOrder: "yes" }], dryRun: true });
+    expect(bad.body.data.errors.map((e: { field: string }) => e.field).sort()).toEqual(["Made to order", "Opening stock"]);
+  });
+
   it("explains a barcode that a spreadsheet app turned into scientific notation", async () => {
     const t = await registerTenant("Sci Shop");
     const rows = [

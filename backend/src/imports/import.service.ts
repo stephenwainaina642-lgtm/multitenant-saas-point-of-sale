@@ -72,7 +72,7 @@ function qty(c: Collector, row: Raw, key: string, label: string): string | null 
 
 type ProductRow = {
   name: string; sku: string | null; barcode: string | null; description: string | null;
-  costPrice: string; sellingPrice: string; stockQuantity: string; minimumStock: string; unitOfMeasure: string; taxClass: string; category: string | null;
+  costPrice: string; sellingPrice: string; stockQuantity: string; minimumStock: string; unitOfMeasure: string; taxClass: string; category: string | null; tracksStock: boolean;
 };
 
 /** With skipExisting, a row whose name, SKU or barcode already belongs to a product (active or archived) is left out instead of being an error. */
@@ -128,6 +128,10 @@ export async function importProducts(businessId: bigint, userId: bigint, input: 
     const sellingPrice = money(c, row, "sellingPrice", "Selling price", true);
     const stockQuantity = qty(c, row, "stockQuantity", "Opening stock") ?? "0.000";
     const minimumStock = qty(c, row, "minimumStock", "Minimum stock") ?? "0.000";
+    // Dishes and drinks made when ordered have no stock to count. Leave the column out for ordinary stocked goods.
+    const madeRaw = cell(row, "madeToOrder");
+    const made = madeRaw === undefined ? false : ["yes", "y", "true", "1"].includes(madeRaw.toLowerCase()) ? true : ["no", "n", "false", "0"].includes(madeRaw.toLowerCase()) ? false : (c.fail("Made to order", "must be yes or no"), false);
+    if (made && Number(stockQuantity) > 0) c.fail("Opening stock", "must be empty or 0 for a made-to-order item, because it has no stock to count");
 
     for (const [key, label, value] of [["name", "Name", name], ["sku", "SKU", sku], ["barcode", "Barcode", barcode]] as const) {
       if (!value) continue;
@@ -142,7 +146,7 @@ export async function importProducts(businessId: bigint, userId: bigint, input: 
     }
 
     if (c.count) errors.push(...c.errors);
-    else good.push({ name: name!, sku, barcode, description, costPrice, sellingPrice: sellingPrice!, stockQuantity, minimumStock, unitOfMeasure: unit, taxClass, category });
+    else good.push({ name: name!, sku, barcode, description, costPrice, sellingPrice: sellingPrice!, stockQuantity, minimumStock, unitOfMeasure: unit, taxClass, category, tracksStock: !made });
   });
 
   // Categories named in the file: existing ones are reused (any capitalisation), the rest are created on import.

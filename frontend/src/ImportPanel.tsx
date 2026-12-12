@@ -20,6 +20,7 @@ const COLUMNS: Record<Kind, { key: string; label: string; aliases: string[] }[]>
     { key: "category", label: "Category", aliases: ["category", "categoryname", "group", "department"] },
     { key: "taxClass", label: "Tax class", aliases: ["taxclass", "vatclass", "vat", "taxcategory"] },
     { key: "description", label: "Description", aliases: ["description", "notes"] },
+    { key: "madeToOrder", label: "Made to order", aliases: ["madetoorder", "madetoorderyesno", "kitchenitem", "nostock"] },
   ],
   prices: [
     { key: "sku", label: "SKU", aliases: ["sku", "code", "itemcode"] },
