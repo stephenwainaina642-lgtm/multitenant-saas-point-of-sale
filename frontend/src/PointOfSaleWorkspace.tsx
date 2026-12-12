@@ -99,6 +99,9 @@ export default function PointOfSaleWorkspace() {
   const [ageConfirmed, setAgeConfirmed] = useState(false);
   const [sites, setSites] = useState<{ id: string; name: string; creditLimit: string; owed: string }[]>([]);
   const [siteId, setSiteId] = useState("");
+  const [stylists, setStylists] = useState<{ id: string; name: string }[]>([]);
+  const [stylistId, setStylistId] = useState("");
+  const [tip, setTip] = useState("");
   const hasAlcohol = cart.some((c) => c.product.isAlcohol);
   useEffect(() => { if (!hasAlcohol) setAgeConfirmed(false); }, [hasAlcohol]);
   const outsideHours = !!liquor && liquor.hoursMode !== "off" && !liquor.insideHours;
@@ -298,6 +301,10 @@ export default function PointOfSaleWorkspace() {
     if (!hasModule("liquor") || !navigator.onLine) return;
     apiRequest<NonNullable<typeof liquor>>("/liquor/settings", { token, businessId }).then((r) => setLiquor(r.data ?? null)).catch(() => undefined);
   }, [token, businessId, hasAlcohol]);
+  useEffect(() => {
+    if (!hasModule("beauty") || !navigator.onLine) return;
+    apiRequest<{ id: string; name: string }[]>("/beauty/stylists", { token, businessId }).then((r) => setStylists(r.data ?? [])).catch(() => undefined);
+  }, [token, businessId]);
   useEffect(() => {
     setSites([]); setSiteId("");
     if (!hasModule("hardware") || !customerId || !navigator.onLine) return;
@@ -655,6 +662,7 @@ export default function PointOfSaleWorkspace() {
       ...(pointsToUse > 0 && { redeemPoints: pointsToUse }),
       ...(hasAlcohol && ageConfirmed && { ageConfirmed: true }),
       ...(siteId && navigator.onLine && { siteId }),
+      ...(stylistId && navigator.onLine && { stylistId, ...(Number(tip) > 0 && { tip: Number(tip) }) }),
       ...(layby && { layby: true, ...(laybyDue && { laybyDueDate: laybyDue }) }),
       tax: vatOn ? 0 : taxValue,
       amountPaid: paid + sha,
@@ -709,6 +717,7 @@ export default function PointOfSaleWorkspace() {
     const sold = new Map(cart.map((item) => [item.product.id, item.quantity]));
     setProducts((current) => current.map((p) => (sold.has(p.id) ? { ...p, stockQuantity: Number(p.stockQuantity) - sold.get(p.id)! } : p)));
     setCart([]);
+    setStylistId(""); setTip("");
     setProductSearch("");
     searchRef.current?.focus();
     setDiscount("0");
@@ -732,6 +741,7 @@ export default function PointOfSaleWorkspace() {
     if (cart.length === 0) return;
     const entry: ParkedSale = { id: newId(), at: Date.now(), customerId, notes, discount, lines: cart.map((c) => ({ productId: c.product.id, quantity: c.quantity })) };
     saveParked([entry, ...parked]);
+    setStylistId(""); setTip("");
     setCart([]); setCustomerId(""); setNotes(""); setDiscount("0"); setTax("0"); setAmountPaidManuallyEdited(false);
     notify.success("Sale parked. Resume it from Parked sales.");
     searchRef.current?.focus();
@@ -1093,6 +1103,18 @@ export default function PointOfSaleWorkspace() {
                 <textarea value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={1000} placeholder="Anything to remember about this sale" />
               </label>
             </details>
+
+            {stylists.length > 0 && (
+              <div className="bt-pos-stylist">
+                <label><span>Served by</span>
+                  <select value={stylistId} onChange={(e) => { setStylistId(e.target.value); if (!e.target.value) setTip(""); }}>
+                    <option value="">No stylist</option>
+                    {stylists.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                  </select>
+                </label>
+                {stylistId && <label><span>Tip (KSh)</span><input type="number" min="0" step="1" inputMode="numeric" value={tip} onChange={(e) => setTip(e.target.value)} /></label>}
+              </div>
+            )}
 
             {sites.length > 0 && (
               <label className="hw-pos-site">

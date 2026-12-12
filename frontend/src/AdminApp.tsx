@@ -25,7 +25,7 @@ type Reply = { speech: string; pending?: string; strict?: boolean; ai: boolean }
 type Act = "approve" | "reject" | "suspend" | "reactivate" | "reset-owner";
 
 const KEY = "platform_token";
-const MODULES: Record<string, string> = { tables: "Tables & orders", rooms: "Rooms & stays", purchasing: "Suppliers & purchases", documents: "Quotations & invoices", layby: "Lay-by", loyalty: "Loyalty points", etims: "KRA eTIMS", pharmacy: "Pharmacy", assistant: "AI voice assistant", payroll: "Payroll & salary payouts", supermarket: "Supermarket pack", expenses: "Expenses", shifts: "Shifts & cash-up", branches: "Multiple branches", mpesa: "M-PESA statement", employees: "Staff & roles", credit: "Credit control", pricelevels: "Price levels", units: "Selling units", liquor: "Wines & spirits pack", hardware: "Hardware pack" };
+const MODULES: Record<string, string> = { tables: "Tables & orders", rooms: "Rooms & stays", purchasing: "Suppliers & purchases", documents: "Quotations & invoices", layby: "Lay-by", loyalty: "Loyalty points", etims: "KRA eTIMS", pharmacy: "Pharmacy", assistant: "AI voice assistant", payroll: "Payroll & salary payouts", supermarket: "Supermarket pack", expenses: "Expenses", shifts: "Shifts & cash-up", branches: "Multiple branches", mpesa: "M-PESA statement", employees: "Staff & roles", credit: "Credit control", pricelevels: "Price levels", units: "Selling units", liquor: "Wines & spirits pack", hardware: "Hardware pack", beauty: "Beauty pack" };
 const ACT_LABEL: Record<Act, string> = { approve: "Approve", reject: "Reject", suspend: "Suspend", reactivate: "Reactivate", "reset-owner": "Reset owner password" };
 const msg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong.");
 const kes = (v: string | number) => money(v);

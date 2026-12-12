@@ -4,6 +4,7 @@ import { AppError } from "../lib/errors.js";
 import { requirePublicId } from "../lib/public-id.js";
 import { unitStockFor } from "../units/units.service.js";
 import { alcoholIds } from "../liquor/liquor.service.js";
+import { serviceIds } from "../beauty/beauty.service.js";
 
 export async function getBusinessProducts(businessId: string) {
   const products = await prisma.product.findMany({
@@ -20,8 +21,10 @@ export async function getBusinessProducts(businessId: string) {
   // A selling unit (half bag, per kilo) shows how many units its parent's stock covers, so the till checks the real amount.
   const unitStock = await unitStockFor(BigInt(businessId));
   const alcohol = await alcoholIds(BigInt(businessId));
+  const services = await serviceIds(BigInt(businessId));
   return products.map((product) => ({
     ...(alcohol.has(product.id) && { isAlcohol: true }),
+    ...(services.has(product.id) && { isService: true }),
     ...(unitStock.has(product.id) && { unitOf: unitStock.get(product.id)!.parentId, unitFactor: unitStock.get(product.id)!.factor }),
     id: product.publicId,
     name: product.name,

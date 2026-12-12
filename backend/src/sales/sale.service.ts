@@ -10,6 +10,7 @@ import { checkedPaymentReference, isMpesaClash, MPESA_CLASH_MESSAGE } from "../l
 import { enforceMarginFloor } from "../pricing/margin.js";
 import { enforceLiquorRules } from "../liquor/liquor.service.js";
 import { checkSiteForSale } from "../hardware/hardware.service.js";
+import { checkStylistForSale } from "../beauty/beauty.service.js";
 import {
   priceSale,
   enteredSaleDiscount,
@@ -288,6 +289,8 @@ type CreateSaleOptions = {
   liquor?: { ageConfirmed: boolean; canOverrideHours: boolean } | undefined;
   /** Hardware module: the customer's site this sale is for (public id). Its credit limit is checked. */
   siteId?: string | undefined;
+  /** Beauty module: who served the client (public id) and an optional tip. Drives commission. */
+  stylist?: { id: string; tip?: unknown } | undefined;
 };
 
 type SaleRecord = {
@@ -466,6 +469,7 @@ async function createBusinessSaleCore(
       }
 
       const balanceDue = total - amountPaid;
+      const stylistRow = options.stylist ? await checkStylistForSale(tx, bizId, options.stylist.id, options.stylist.tip) : null;
       const siteInternalId = options.siteId ? await checkSiteForSale(tx, bizId, options.siteId, customer ? customer.id : null, balanceDue) : null;
 
       if (data.layby) {
@@ -604,6 +608,9 @@ async function createBusinessSaleCore(
         },
         include: { items: { include: { product: { select: { publicId: true } } } } },
       });
+      if (stylistRow !== null) {
+        await tx.$executeRaw`insert into sale_stylists (sale_id, business_id, stylist_id, tip) values (${sale.id}, ${bizId}, ${stylistRow.id}, ${stylistRow.tip}::numeric)`;
+      }
       if (siteInternalId !== null) {
         await tx.$executeRaw`insert into sale_sites (sale_id, business_id, site_id) values (${sale.id}, ${bizId}, ${siteInternalId})`;
       }
