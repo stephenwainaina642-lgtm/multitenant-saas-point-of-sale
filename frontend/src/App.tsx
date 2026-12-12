@@ -21,6 +21,7 @@ import UnitsWorkspace from "./UnitsWorkspace";
 import LiquorWorkspace from "./LiquorWorkspace";
 import HardwareWorkspace from "./HardwareWorkspace";
 import BeautyWorkspace from "./BeautyWorkspace";
+import MembershipsWorkspace from "./MembershipsWorkspace";
 import PharmacyWorkspace from "./PharmacyWorkspace";
 import PayrollWorkspace from "./PayrollWorkspace";
 import VoiceAssistantPanel from "./VoiceAssistantPanel";
@@ -48,7 +49,7 @@ import { forgetOfflineUser, removeEntry, syncOfflineSignin } from "./offlineSign
 import EmployeesWorkspace from "./EmployeesWorkspace";
 import { ApiError, apiRequest } from "./api/client";
 import { notify } from "./toast";
-import { AlertTriangle, Barcode, HandCoins, Hammer, Layers, Scale, Scissors, Wine, Bell, Undo2, Radio, UtensilsCrossed, BedDouble, BarChart3, Banknote, Boxes, Clock, FileSpreadsheet, FileText, LayoutDashboard, Package, Receipt, Settings, ShoppingBag, ShoppingCart, Store, Truck, UserCog, Users, Wallet, ClipboardList, PackageCheck, KeyRound, Pill, Tag, ScanLine, CalendarClock } from "lucide-react";
+import { AlertTriangle, Barcode, HandCoins, Hammer, Layers, Scale, IdCard, Scissors, Wine, Bell, Undo2, Radio, UtensilsCrossed, BedDouble, BarChart3, Banknote, Boxes, Clock, FileSpreadsheet, FileText, LayoutDashboard, Package, Receipt, Settings, ShoppingBag, ShoppingCart, Store, Truck, UserCog, Users, Wallet, ClipboardList, PackageCheck, KeyRound, Pill, Tag, ScanLine, CalendarClock } from "lucide-react";
 import { can, isBusinessOwner, storePermissions } from "./permissions";
 import { hasModule, storeModules } from "./modules";
 import SyncBadge from "./SyncBadge";
@@ -75,6 +76,7 @@ const navigationPermissions: Record<string, string[]> = {
   "Wines & spirits": ["products.view"],
   Hardware: ["customers.view"],
   Beauty: ["customers.view"],
+  Memberships: ["customers.view"],
   Employees: ["employees.manage"],
   Suppliers: ["suppliers.view"],
   Purchases: ["purchases.view"],
@@ -115,6 +117,7 @@ const navigationModules: Record<string, string> = {
   "Wines & spirits": "liquor",
   Hardware: "hardware",
   Beauty: "beauty",
+  Memberships: "memberships",
   Pharmacy: "pharmacy",
   Payroll: "payroll",
   Expenses: "expenses",
@@ -143,6 +146,7 @@ const navigation = [
   { name: "Wines & spirits", icon: <Wine size={18} strokeWidth={1.9} /> },
   { name: "Hardware", icon: <Hammer size={18} strokeWidth={1.9} /> },
   { name: "Beauty", icon: <Scissors size={18} strokeWidth={1.9} /> },
+  { name: "Memberships", icon: <IdCard size={18} strokeWidth={1.9} /> },
   { name: "Pharmacy", icon: <Pill size={18} strokeWidth={1.9} /> },
   { name: "Customers", icon: <Users size={18} strokeWidth={1.9} /> },
   { name: "Employees", icon: <UserCog size={18} strokeWidth={1.9} /> },
@@ -455,6 +459,8 @@ function App() {
             <HardwareWorkspace />
           ) : activePage === "Beauty" ? (
             <BeautyWorkspace />
+          ) : activePage === "Memberships" ? (
+            <MembershipsWorkspace />
           ) : activePage === "Pharmacy" ? (
             <PharmacyWorkspace />
           ) : activePage === "Payroll" ? (

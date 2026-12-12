@@ -9,6 +9,7 @@ import { afterSale, checkPrescriptions, pharmacyEnabled, recordShaShare, type Di
 import { checkedPaymentReference, isMpesaClash, MPESA_CLASH_MESSAGE } from "../lib/mpesa.js";
 import { enforceMarginFloor } from "../pricing/margin.js";
 import { enforceLiquorRules } from "../liquor/liquor.service.js";
+import { startMembershipsForSale } from "../memberships/memberships.service.js";
 import { prepareEmptiesReturn, recordEmptiesReturn } from "../liquor/empties.service.js";
 import { checkSiteForSale } from "../hardware/hardware.service.js";
 import { checkStylistForSale } from "../beauty/beauty.service.js";
@@ -620,6 +621,7 @@ async function createBusinessSaleCore(
       if (siteInternalId !== null) {
         await tx.$executeRaw`insert into sale_sites (sale_id, business_id, site_id) values (${sale.id}, ${bizId}, ${siteInternalId})`;
       }
+      await startMembershipsForSale(tx, bizId, sale.id, customer ? customer.id : null, lines.map((l) => ({ productId: l.productId, quantity: l.quantity })));
       if (emptiesPrep) await recordEmptiesReturn(tx, bizId, sale.id, BigInt(salespersonId), emptiesPrep);
       if (liquorCheck && options.liquor?.ageConfirmed) {
         await tx.$executeRaw`insert into sale_age_checks (sale_id, business_id, confirmed_by, min_age) values (${sale.id}, ${bizId}, ${BigInt(salespersonId)}, ${liquorCheck.minAge})`;

@@ -4,6 +4,7 @@ import prisma from "../lib/prisma.js";
 import { reverseForVoid } from "../loyalty/loyalty.js";
 import { requirePublicId, saleIdFromPublic } from "../lib/public-id.js";
 import { AppError } from "../lib/errors.js";
+import { cancelForSale } from "../memberships/memberships.service.js";
 import {
   centsToString,
   decimalToCents,
@@ -480,6 +481,7 @@ export async function voidBusinessSale(
     }
 
     if (shaClaim) await tx.$executeRaw`update pharmacy_claims set status = 'cancelled', settled_at = coalesce(settled_at, now()), note = coalesce(note, 'Sale voided') where sale_id = ${saleId}`;
+    await cancelForSale(tx, bizId, saleId);
     const updated = await tx.sale.update({
       where: { id: saleId },
       data: { status: "voided", paymentStatus: paid > 0n ? "refunded" : "voided" },

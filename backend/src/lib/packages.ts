@@ -10,7 +10,7 @@ import type { NextFunction, Response } from "express";
 export const PACKAGES = ["retail", "hotel"] as const;
 export type PackageName = (typeof PACKAGES)[number];
 
-export const MODULES = ["tables", "rooms", "purchasing", "documents", "layby", "loyalty", "etims", "pharmacy", "assistant", "payroll", "supermarket", "expenses", "shifts", "branches", "mpesa", "employees", "credit", "pricelevels", "units", "liquor", "hardware", "beauty"] as const;
+export const MODULES = ["tables", "rooms", "purchasing", "documents", "layby", "loyalty", "etims", "pharmacy", "assistant", "payroll", "supermarket", "expenses", "shifts", "branches", "mpesa", "employees", "credit", "pricelevels", "units", "liquor", "hardware", "beauty", "memberships"] as const;
 export type ModuleName = (typeof MODULES)[number];
 
 export const MODULE_INFO: Record<ModuleName, { label: string; covers: string }> = {
@@ -36,6 +36,7 @@ export const MODULE_INFO: Record<ModuleName, { label: string; covers: string }> 
   liquor: { label: "Wines & spirits pack", covers: "Alcohol items with an age check recorded on every sale, selling hours and licence expiry warnings, and tots poured from an open bottle with a pour-variance report." },
   hardware: { label: "Hardware pack", covers: "Customer sites with their own credit limit, delivery notes with a delivery charge and balance on delivery, profit by product family, and shelf or yard locations." },
   beauty: { label: "Beauty pack", covers: "Services with a stylist on each sale, commission and tips per stylist, appointments with clash checks, and client notes with a list of clients who have not visited lately." },
+  memberships: { label: "Memberships & passes", covers: "Monthly plans and visit packs sold at the till for gyms, salons, spas and clubs, a front-desk check-in that refuses expired or used-up members, freezing, and a list of memberships about to expire with a WhatsApp renewal link." }
 };
 /** The modules that were core before they became switchable: a business that has none of them listed keeps them by default. */
 export const FORMERLY_CORE: ModuleName[] = ["expenses", "shifts", "branches", "mpesa", "employees"];
@@ -70,6 +71,7 @@ export function moduleForRequest(baseUrl: string, path: string, method = "GET"):
   if (baseUrl === "/api/liquor") return "liquor";
   if (baseUrl === "/api/hardware") return "hardware";
   if (baseUrl === "/api/beauty") return "beauty";
+  if (baseUrl === "/api/memberships") return "memberships";
   if (baseUrl === "/api/promotions" || baseUrl === "/api/stocktakes" || baseUrl === "/api/expiry" || baseUrl === "/api/packs" || baseUrl === "/api/supplier-returns") return "supermarket";
   if (baseUrl === "/api/expenses") return "expenses";
   if (baseUrl === "/api/shifts") return "shifts";
