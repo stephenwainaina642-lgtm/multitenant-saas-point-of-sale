@@ -9,6 +9,7 @@ import { afterSale, checkPrescriptions, pharmacyEnabled, recordShaShare, type Di
 import { checkedPaymentReference, isMpesaClash, MPESA_CLASH_MESSAGE } from "../lib/mpesa.js";
 import { enforceMarginFloor } from "../pricing/margin.js";
 import { enforceLiquorRules } from "../liquor/liquor.service.js";
+import { prepareEmptiesReturn, recordEmptiesReturn } from "../liquor/empties.service.js";
 import { checkSiteForSale } from "../hardware/hardware.service.js";
 import { checkStylistForSale } from "../beauty/beauty.service.js";
 import {
@@ -287,6 +288,8 @@ type CreateSaleOptions = {
   enforceMargin?: boolean | undefined;
   /** Wines & spirits module: set for till sales. The seller confirmed the customer's age; may sell outside the set hours. */
   liquor?: { ageConfirmed: boolean; canOverrideHours: boolean } | undefined;
+  /** Returnable empties handed back with this sale: each one refunds its deposit as a discount. */
+  empties?: unknown;
   /** Hardware module: the customer's site this sale is for (public id). Its credit limit is checked. */
   siteId?: string | undefined;
   /** Beauty module: who served the client (public id) and an optional tip. Drives commission. */
@@ -439,7 +442,10 @@ async function createBusinessSaleCore(
       const pointsToUse = parseRedeemPoints(data.redeemPoints);
       if (pointsToUse > 0 && !loyalty.enabled) throw new AppError(400, "Loyalty points are not switched on for this business");
       if (pointsToUse > 0 && !customer) throw new AppError(400, "Choose the customer to use their points");
-      const saleDiscountInput = pointsToUse > 0 ? centsToString(parseMoney(data.discount ?? 0, "Discount") + BigInt(pointsToUse) * loyalty.pointValueCents) : data.discount;
+      const baseDiscountInput = pointsToUse > 0 ? centsToString(parseMoney(data.discount ?? 0, "Discount") + BigInt(pointsToUse) * loyalty.pointValueCents) : data.discount;
+      // Empties handed back refund their deposit. That money was collected earlier, so it is not counted against the margin floor.
+      const emptiesPrep = await prepareEmptiesReturn(tx, bizId, options.empties);
+      const saleDiscountInput = emptiesPrep ? centsToString(parseMoney(baseDiscountInput ?? 0, "Discount") + emptiesPrep.creditCents) : baseDiscountInput;
 
       const {
         lines,
@@ -452,7 +458,7 @@ async function createBusinessSaleCore(
       const liquorCheck = options.liquor
         ? await enforceLiquorRules(tx, bizId, lines.map((l) => l.productId), { ageConfirmed: options.liquor.ageConfirmed, canOverrideHours: options.liquor.canOverrideHours, offline: !!data.offlineSoldAt })
         : null;
-      if (options.enforceMargin) await enforceMarginFloor(tx, bizId, lines, parseMoney(saleDiscountInput ?? 0, "Discount"));
+      if (options.enforceMargin) await enforceMarginFloor(tx, bizId, lines, parseMoney(baseDiscountInput ?? 0, "Discount"));
       const amountPaid = parseMoney(data.amountPaid ?? 0, "Amount paid");
 
       if (amountPaid < 0n) {
@@ -614,6 +620,7 @@ async function createBusinessSaleCore(
       if (siteInternalId !== null) {
         await tx.$executeRaw`insert into sale_sites (sale_id, business_id, site_id) values (${sale.id}, ${bizId}, ${siteInternalId})`;
       }
+      if (emptiesPrep) await recordEmptiesReturn(tx, bizId, sale.id, BigInt(salespersonId), emptiesPrep);
       if (liquorCheck && options.liquor?.ageConfirmed) {
         await tx.$executeRaw`insert into sale_age_checks (sale_id, business_id, confirmed_by, min_age) values (${sale.id}, ${bizId}, ${BigInt(salespersonId)}, ${liquorCheck.minAge})`;
       }

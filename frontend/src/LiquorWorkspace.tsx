@@ -9,7 +9,10 @@ type Settings = { ageCheck: boolean; minAge: number; licenceNumber: string | nul
 type Item = { id: string; name: string; sku: string | null; category: string | null; price: string; isAlcohol: boolean };
 type Link = { id: string; bottleId: string; bottleName: string; bottleStock: string; totId: string; totName: string; totPrice: string; totStock: string; totsPerBottle: number };
 type Report = Link & { openedBottles: number; openedTots: number; sold: string; onCounter: string; unaccounted: string; unaccountedValue: string };
-type Tab = "rules" | "items" | "tots";
+type Empty = { id: string; name: string; depositAmount: string; stock: number; heldValue: string };
+type Move = { name: string; kind: string; change: number; note: string | null; at: string; by: string | null };
+type Tab = "rules" | "items" | "tots" | "empties";
+const KIND: Record<string, string> = { customer_return: "Returned by a customer", supplier_return: "Sent to the distributor", adjustment: "Correction" };
 
 /** Age check, licence and selling hours, alcohol items, and tots poured from an open bottle. */
 export default function LiquorWorkspace() {
@@ -25,6 +28,11 @@ export default function LiquorWorkspace() {
   const [bottle, setBottle] = useState("");
   const [tot, setTot] = useState("");
   const [per, setPer] = useState("30");
+  const [empties, setEmpties] = useState<Empty[]>([]);
+  const [moves, setMoves] = useState<Move[]>([]);
+  const [ef, setEf] = useState({ name: "", deposit: "" });
+  const [editEmpty, setEditEmpty] = useState<string | null>(null);
+  const [mv, setMv] = useState({ id: "", kind: "supplier_return", qty: "", note: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -33,7 +41,9 @@ export default function LiquorWorkspace() {
 
   const load = useCallback(async () => {
     try {
-      const [a, b, c] = await Promise.all([call<Settings>("/liquor/settings"), call<Item[]>("/liquor/products").catch(() => null), call<Report[]>("/liquor/tots/report").catch(() => null)]);
+      const [a, b, c, d, m] = await Promise.all([call<Settings>("/liquor/settings"), call<Item[]>("/liquor/products").catch(() => null), call<Report[]>("/liquor/tots/report").catch(() => null), call<Empty[]>("/liquor/empties").catch(() => null), call<Move[]>("/liquor/empties/movements").catch(() => null)]);
+      if (d?.data) setEmpties(d.data);
+      if (m?.data) setMoves(m.data);
       if (a.data) setS(a.data);
       if (b?.data) setItems(b.data);
       if (c?.data) setLinks(c.data);
@@ -61,7 +71,7 @@ export default function LiquorWorkspace() {
     <section className="lq">
       <header className="lq-head"><p>Rules for selling alcohol: an age check on every sale, your licence and selling hours, and tots poured from an open bottle. Confirm the legal age and hours with your county; they can change.</p></header>
       <div className="lq-tabs" role="tablist">
-        {([["rules", "Rules"], ["items", `Alcohol items (${alcoholItems.length})`], ["tots", "Tots"]] as [Tab, string][]).map(([k, label]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{label}</button>)}
+        {([["rules", "Rules"], ["items", `Alcohol items (${alcoholItems.length})`], ["tots", "Tots"], ["empties", "Empties"]] as [Tab, string][]).map(([k, label]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{label}</button>)}
       </div>
 
       {tab === "rules" && (
@@ -138,6 +148,55 @@ export default function LiquorWorkspace() {
                 );
               })}</tbody>
             </table></div>
+          )}
+        </div>
+      )}
+      {tab === "empties" && (
+        <div className="lq-card">
+          <p className="lq-note">Crates and bottles that customers bring back for their deposit. Set each kind with its deposit. At the till, choose "Empties returned" and the deposit comes off the sale. Here you see how many empties you hold and send them back to the distributor.</p>
+          {canProducts && (
+            <div className="lq-row">
+              <label className="lq-field">Name<input value={ef.name} maxLength={120} placeholder="Beer crate, Bottle…" onChange={(e) => setEf({ ...ef, name: e.target.value })} /></label>
+              <label className="lq-field">Deposit (KSh)<input type="number" min={0} step="1" value={ef.deposit} onChange={(e) => setEf({ ...ef, deposit: e.target.value })} /></label>
+              <button type="button" className="lq-main" disabled={busy || !ef.name.trim() || ef.deposit === ""} onClick={() => void act(async () => {
+                if (editEmpty) await call(`/liquor/empties/${editEmpty}`, "PUT", { name: ef.name, depositAmount: Number(ef.deposit) }); else await call("/liquor/empties", "POST", { name: ef.name, depositAmount: Number(ef.deposit) });
+                setEditEmpty(null); setEf({ name: "", deposit: "" });
+              }, editEmpty ? "Saved" : "Added")}>{editEmpty ? "Save" : "Add empties"}</button>
+              {editEmpty && <button type="button" className="lq-ghost" onClick={() => { setEditEmpty(null); setEf({ name: "", deposit: "" }); }}>Cancel</button>}
+            </div>
+          )}
+          {!empties.length ? <p className="lq-empty">No empties set up yet.</p> : (
+            <div className="lq-scroll"><table className="lq-table">
+              <thead><tr><th>Empties</th><th className="num">Deposit</th><th className="num">In stock</th><th className="num">Worth in deposits</th><th /></tr></thead>
+              <tbody>{empties.map((e) => (
+                <tr key={e.id}><td>{e.name}</td><td className="num">{money(e.depositAmount)}</td><td className="num">{e.stock}</td><td className="num">{money(e.heldValue)}</td>
+                  <td className="lq-act">
+                    {canProducts && <button type="button" className="lq-ghost" onClick={() => { setEditEmpty(e.id); setEf({ name: e.name, deposit: String(Number(e.depositAmount)) }); }}>Change</button>}
+                    {canProducts && <button type="button" className="lq-ghost" disabled={busy} onClick={() => { if (window.confirm(`Remove ${e.name}? Past records stay.`)) void act(() => call(`/liquor/empties/${e.id}`, "DELETE"), "Removed"); }}>Remove</button>}
+                  </td></tr>
+              ))}</tbody>
+              <tfoot><tr><th>Total</th><th /><th className="num">{empties.reduce((n, e) => n + e.stock, 0)}</th><th className="num">{money(empties.reduce((n, e) => n + Number(e.heldValue), 0))}</th><th /></tr></tfoot>
+            </table></div>
+          )}
+          {canOpen && empties.length > 0 && (
+            <>
+              <h3>Record a movement</h3>
+              <div className="lq-row">
+                <label className="lq-field">Empties<select value={mv.id} onChange={(e) => setMv({ ...mv, id: e.target.value })}><option value="">Choose…</option>{empties.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
+                <label className="lq-field">What happened<select value={mv.kind} onChange={(e) => setMv({ ...mv, kind: e.target.value })}><option value="supplier_return">Sent to the distributor</option><option value="customer_return">Returned by a customer</option><option value="adjustment">Correction (use minus for lost or broken)</option></select></label>
+                <label className="lq-field">How many<input type="number" step="1" value={mv.qty} onChange={(e) => setMv({ ...mv, qty: e.target.value })} /></label>
+                <label className="lq-field">Note<input value={mv.note} maxLength={200} onChange={(e) => setMv({ ...mv, note: e.target.value })} /></label>
+                <button type="button" className="lq-main" disabled={busy || !mv.id || !mv.qty} onClick={() => void act(async () => { await call(`/liquor/empties/${mv.id}/move`, "POST", { kind: mv.kind, quantity: Number(mv.qty), note: mv.note }); setMv({ ...mv, qty: "", note: "" }); }, "Recorded")}>Record</button>
+              </div>
+            </>
+          )}
+          {moves.length > 0 && (
+            <>
+              <h3>Recent movements</h3>
+              <div className="lq-scroll"><table className="lq-table"><tbody>{moves.slice(0, 20).map((m, i) => (
+                <tr key={i}><td>{m.name}<small>{new Date(m.at).toLocaleString("en-KE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Nairobi" })}{m.by ? ` · ${m.by}` : ""}</small></td><td>{KIND[m.kind] ?? m.kind}{m.note ? <small>{m.note}</small> : null}</td><td className="num">{m.change > 0 ? `+${m.change}` : m.change}</td></tr>
+              ))}</tbody></table></div>
+            </>
           )}
         </div>
       )}

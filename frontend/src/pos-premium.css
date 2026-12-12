@@ -133,3 +133,9 @@
 .bt-pos-stylist label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; color: #26382f; }
 .bt-pos-stylist select, .bt-pos-stylist input { padding: 9px 11px; border-radius: 10px; border: 1px solid #aebbb3; font-size: 14px; background: #fff; min-width: 0; }
 .bt-pos-stylist input { width: 96px; }
+.lq-pos-empties { border: 1px solid #c6d2ca; border-radius: 12px; padding: 10px 12px; }
+.lq-pos-empties summary { cursor: pointer; font-weight: 700; font-size: 14px; }
+.lq-pos-empties-grid { display: grid; gap: 8px; margin-top: 10px; }
+.lq-pos-empties-grid label { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
+.lq-pos-empties-grid small { color: #4d5f55; }
+.lq-pos-empties-grid input { width: 84px; padding: 8px 10px; border-radius: 10px; border: 1px solid #aebbb3; font-size: 14px; background: #fff; }

@@ -100,6 +100,8 @@ export default function PointOfSaleWorkspace() {
   const [sites, setSites] = useState<{ id: string; name: string; creditLimit: string; owed: string }[]>([]);
   const [siteId, setSiteId] = useState("");
   const [stylists, setStylists] = useState<{ id: string; name: string }[]>([]);
+  const [emptyTypes, setEmptyTypes] = useState<{ id: string; name: string; depositAmount: string }[]>([]);
+  const [emptiesBack, setEmptiesBack] = useState<Record<string, string>>({});
   const [stylistId, setStylistId] = useState("");
   const [tip, setTip] = useState("");
   const hasAlcohol = cart.some((c) => c.product.isAlcohol);
@@ -302,6 +304,12 @@ export default function PointOfSaleWorkspace() {
     apiRequest<NonNullable<typeof liquor>>("/liquor/settings", { token, businessId }).then((r) => setLiquor(r.data ?? null)).catch(() => undefined);
   }, [token, businessId, hasAlcohol]);
   useEffect(() => {
+    if (!hasModule("liquor") || !navigator.onLine) return;
+    apiRequest<{ id: string; name: string; depositAmount: string }[]>("/liquor/empties", { token, businessId }).then((r) => setEmptyTypes(r.data ?? [])).catch(() => undefined);
+  }, [token, businessId]);
+  const emptiesList = emptyTypes.map((e) => ({ id: e.id, qty: Math.floor(Number(emptiesBack[e.id] ?? 0)) })).filter((e) => e.qty > 0);
+  const emptiesCredit = emptiesList.reduce((n, e) => n + e.qty * Number(emptyTypes.find((t) => t.id === e.id)?.depositAmount ?? 0), 0);
+  useEffect(() => {
     if (!hasModule("beauty") || !navigator.onLine) return;
     apiRequest<{ id: string; name: string }[]>("/beauty/stylists", { token, businessId }).then((r) => setStylists(r.data ?? [])).catch(() => undefined);
   }, [token, businessId]);
@@ -330,7 +338,7 @@ export default function PointOfSaleWorkspace() {
   const offerTotal = Math.round(lineOffers.reduce((s, o) => s + Math.round(o.amount * 100), 0)) / 100;
   // Price levels: what the chosen customer's level takes off (per product the better of level price and offer).
   const levelExtra = useMemo(() => Number(levelExtraCents(cart, levelPrices, lineOffers)) / 100, [cart, levelPrices, lineOffers]);
-  const discountValue = manualDiscount + offerTotal + levelExtra + pointsToUse * (loyalty?.pointValue ?? 0);
+  const discountValue = manualDiscount + offerTotal + levelExtra + emptiesCredit + pointsToUse * (loyalty?.pointValue ?? 0);
   const vatOn = vat?.registered === true;
   // Offline, VAT is worked out here with the same integer maths as the server (see vatMath.ts); online the server's
   // preview is used. The server recalculates when the sale arrives either way.
@@ -662,6 +670,7 @@ export default function PointOfSaleWorkspace() {
       ...(pointsToUse > 0 && { redeemPoints: pointsToUse }),
       ...(hasAlcohol && ageConfirmed && { ageConfirmed: true }),
       ...(siteId && navigator.onLine && { siteId }),
+      ...(emptiesList.length > 0 && navigator.onLine && { empties: emptiesList }),
       ...(stylistId && navigator.onLine && { stylistId, ...(Number(tip) > 0 && { tip: Number(tip) }) }),
       ...(layby && { layby: true, ...(laybyDue && { laybyDueDate: laybyDue }) }),
       tax: vatOn ? 0 : taxValue,
@@ -717,7 +726,7 @@ export default function PointOfSaleWorkspace() {
     const sold = new Map(cart.map((item) => [item.product.id, item.quantity]));
     setProducts((current) => current.map((p) => (sold.has(p.id) ? { ...p, stockQuantity: Number(p.stockQuantity) - sold.get(p.id)! } : p)));
     setCart([]);
-    setStylistId(""); setTip("");
+    setStylistId(""); setTip(""); setEmptiesBack({});
     setProductSearch("");
     searchRef.current?.focus();
     setDiscount("0");
@@ -741,7 +750,7 @@ export default function PointOfSaleWorkspace() {
     if (cart.length === 0) return;
     const entry: ParkedSale = { id: newId(), at: Date.now(), customerId, notes, discount, lines: cart.map((c) => ({ productId: c.product.id, quantity: c.quantity })) };
     saveParked([entry, ...parked]);
-    setStylistId(""); setTip("");
+    setStylistId(""); setTip(""); setEmptiesBack({});
     setCart([]); setCustomerId(""); setNotes(""); setDiscount("0"); setTax("0"); setAmountPaidManuallyEdited(false);
     notify.success("Sale parked. Resume it from Parked sales.");
     searchRef.current?.focus();
@@ -953,8 +962,8 @@ export default function PointOfSaleWorkspace() {
 
           <form ref={payRef} id="pos-payment" className="pos-checkout-panel pos-payment-panel" onSubmit={completeSale}>
             <div className="pos-grand-total"><span>Total to pay</span><strong>{money(total)}</strong></div>
-            {(Number(discount) > 0 || offerTotal > 0 || levelExtra > 0 || taxValue > 0) && (
-              <p className="pos-subline">Items {money(subtotal)}{offerTotal > 0 ? ` · Offers -${money(offerTotal)}` : ""}{levelExtra > 0 ? ` · ${levelName} prices -${money(levelExtra)}` : ""}{Number(discount) > 0 ? ` · Discount ${money(Number(discount))}` : ""}{taxValue > 0 ? ` · ${vatOn ? "VAT" : "Tax"} ${money(taxValue)}` : ""}</p>
+            {(Number(discount) > 0 || offerTotal > 0 || levelExtra > 0 || emptiesCredit > 0 || taxValue > 0) && (
+              <p className="pos-subline">Items {money(subtotal)}{offerTotal > 0 ? ` · Offers -${money(offerTotal)}` : ""}{levelExtra > 0 ? ` · ${levelName} prices -${money(levelExtra)}` : ""}{emptiesCredit > 0 ? ` · Empties -${money(emptiesCredit)}` : ""}{Number(discount) > 0 ? ` · Discount ${money(Number(discount))}` : ""}{taxValue > 0 ? ` · ${vatOn ? "VAT" : "Tax"} ${money(taxValue)}` : ""}</p>
             )}
 
             <div className="pos-methods" role="radiogroup" aria-label="How is the customer paying?">
@@ -1103,6 +1112,19 @@ export default function PointOfSaleWorkspace() {
                 <textarea value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={1000} placeholder="Anything to remember about this sale" />
               </label>
             </details>
+
+            {emptyTypes.length > 0 && (
+              <details className="lq-pos-empties" open={emptiesCredit > 0}>
+                <summary>Empties returned{emptiesCredit > 0 ? `: ${money(emptiesCredit)} off` : ""}</summary>
+                <div className="lq-pos-empties-grid">
+                  {emptyTypes.map((e) => (
+                    <label key={e.id}><span>{e.name} <small>({money(e.depositAmount)} each)</small></span>
+                      <input type="number" min="0" step="1" inputMode="numeric" value={emptiesBack[e.id] ?? ""} onChange={(ev) => setEmptiesBack({ ...emptiesBack, [e.id]: ev.target.value })} />
+                    </label>
+                  ))}
+                </div>
+              </details>
+            )}
 
             {stylists.length > 0 && (
               <div className="bt-pos-stylist">
