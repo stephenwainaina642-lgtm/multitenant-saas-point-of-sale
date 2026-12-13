@@ -99,3 +99,9 @@
 
 .stock-print-area { display: none; }
 @media print { .stock-print-area { display: block !important; } }
+
+/* Receipt: paid-in-full line (plain, printer-safe) and the WhatsApp button on screen */
+.sale-receipt-totals .sale-receipt-paid { display: block; text-align: center; margin: 10px 0 2px; padding: 6px 0; border: 2px solid #111; font-weight: 800; letter-spacing: .18em; font-size: 14px !important; }
+.sale-receipt-paid span { font-size: 14px !important; font-weight: 800; }
+.receipt-wa { text-decoration: none; display: inline-flex; align-items: center; }
+@media print { .receipt-wa { display: none !important; } .sale-receipt-totals .sale-receipt-paid { border: 1.5pt solid #000; font-size: 11pt !important; } }

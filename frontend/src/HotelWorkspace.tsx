@@ -131,7 +131,7 @@ export default function HotelWorkspace() {
   const toRoom = method === "room";
   useEffect(() => {
     if (!billing || !can("hotel.charge_room")) return;
-    call<InHouse[]>("/stays/charge-targets").then(setGuests).catch(fail);
+    call<InHouse[]>("/stays/charge-targets").then(setGuests).catch(() => setGuests([])); // an eatery has no rooms: no guests to charge, and nothing to complain about
   }, [billing]);
   function bill() {
     if (!order) return;
@@ -308,7 +308,7 @@ export default function HotelWorkspace() {
                 </div>
                 <label className="inventory-field">Paid by
                   <select value={method} onChange={(e) => setMethod(e.target.value)}>
-                    <option value="cash">Cash</option><option value="mpesa">M-PESA (type the code)</option><option value="card">Card</option>{can("hotel.charge_room") && <option value="room">Charge to room</option>}
+                    <option value="cash">Cash</option><option value="mpesa">M-PESA (type the code)</option><option value="card">Card</option>{can("hotel.charge_room") && guests.length > 0 && <option value="room">Charge to room</option>}
                   </select>
                 </label>
                 {toRoom && (

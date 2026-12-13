@@ -1,8 +1,9 @@
-import { Printer, X } from "lucide-react";
+import { MessageCircle, Printer, X } from "lucide-react";
 import { useState } from "react";
 import EtimsBlock from "./EtimsBlock";
 import Letterhead from "./Letterhead";
 import { money } from "./money";
+import { whatsappNumber } from "./CreditWorkspace";
 
 export type ReceiptData = {
   /** null while the sale is still being saved in the background. */
@@ -39,6 +40,26 @@ export default function ReceiptModal({ receipt, onClose }: { receipt: ReceiptDat
   const when = new Date(receipt.date);
   const [kra, setKra] = useState({ needed: false, signed: false });
   const blocked = kra.needed && !kra.signed;
+  const paidInFull = receipt.balanceDue <= 0 && receipt.amountPaid > 0;
+  /** A plain-text copy of the receipt for WhatsApp. It opens the chat with the customer if their number is known, otherwise the contact picker. */
+  const shareLink = () => {
+    const biz = sessionStorage.getItem("pos_business_name") || "Receipt";
+    const lines = [
+      `*${biz}*`,
+      `Receipt ${receipt.receiptNumber ?? ""}`.trim(),
+      Number.isNaN(when.getTime()) ? "" : when.toLocaleString("en-KE", { dateStyle: "medium", timeStyle: "short" }),
+      "",
+      ...receipt.items.map((i) => `${i.quantity}${i.unit ? ` ${i.unit}` : ""} x ${i.name}  ${money(i.total)}`),
+      "",
+      `*Total ${money(receipt.total)}*`,
+      receipt.paymentMethod ? `Paid by ${methodText(receipt.paymentMethod)}${receipt.paymentReference ? ` (${receipt.paymentReference})` : ""}` : "",
+      receipt.balanceDue > 0 ? `Balance due ${money(receipt.balanceDue)}` : "",
+      "",
+      "Thank you for your business.",
+    ].filter((l, i, a) => l !== "" || (a[i - 1] ?? "x") !== "");
+    const n = whatsappNumber(receipt.customerPhone ?? null);
+    return `https://wa.me/${n}?text=${encodeURIComponent(lines.join("\n"))}`;
+  };
   return (
     <div className="sale-detail-overlay" role="dialog" aria-modal="true" aria-label="Sales receipt">
       <div className="sale-detail-dialog" style={{ maxWidth: 560 }}>
@@ -46,6 +67,7 @@ export default function ReceiptModal({ receipt, onClose }: { receipt: ReceiptDat
           <div><h2>Receipt</h2><p>View it, or print a copy for the customer.</p></div>
           <div className="sale-detail-action-buttons">
             <button type="button" className="sales-view-button" disabled={blocked} title={blocked ? "KRA has not signed this receipt yet" : undefined} onClick={() => window.print()}><Printer size={15} style={{ verticalAlign: -2, marginRight: 6 }} />Print receipt</button>
+            {receipt.receiptNumber && <a className="sales-view-button receipt-wa" href={shareLink()} target="_blank" rel="noreferrer"><MessageCircle size={15} style={{ verticalAlign: -2, marginRight: 6 }} />WhatsApp</a>}
             <button type="button" className="sale-detail-close" onClick={onClose}><X size={15} style={{ verticalAlign: -2, marginRight: 4 }} />Close</button>
           </div>
         </div>
@@ -83,6 +105,7 @@ export default function ReceiptModal({ receipt, onClose }: { receipt: ReceiptDat
             {receipt.discount > 0 && <div><span>Discount</span><strong>{money(receipt.discount)}</strong></div>}
             {receipt.tax > 0 && <div><span>{receipt.pricesIncludeVat ? "VAT (included in total)" : "Tax"}</span><strong>{money(receipt.tax)}</strong></div>}
             <div className="sale-receipt-grand-total"><span>Total</span><strong>{money(receipt.total)}</strong></div>
+            {paidInFull && <div className="sale-receipt-paid"><span>PAID IN FULL</span></div>}
             {receipt.shaCover && receipt.shaCover > 0 ? (
               <>
                 <div><span>Covered by SHA{receipt.shaMemberNo ? ` (no. ending ${receipt.shaMemberNo.slice(-4)})` : ""}</span><strong>{money(receipt.shaCover)}</strong></div>
