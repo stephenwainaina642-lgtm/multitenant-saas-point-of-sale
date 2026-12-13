@@ -72,6 +72,8 @@ export default function HotelWorkspace() {
   const table = tables.find((t) => t.id === tableId) ?? null;
   const live = order?.items.filter((i) => !i.voidedAt && !i.billedReceipt) ?? [];
   const unsent = live.filter((i) => !i.sentAt).length;
+  const inOrder = new Map<string, number>();
+  for (const i of live) inOrder.set(i.name, (inOrder.get(i.name) ?? 0) + Number(i.quantity));
 
   async function pick(t: TableRow) {
     setTableId(t.id); setBilling(false); setOrder(null);
@@ -163,7 +165,7 @@ export default function HotelWorkspace() {
   }
 
   return (
-    <div className="hotel">
+    <div className={order && live.length > 0 ? "hotel has-bar" : "hotel"}>
       <section className="inventory-panel">
         <h2><UtensilsCrossed size={18} style={{ verticalAlign: -3, marginRight: 6 }} />Tables</h2>
         <p className="inventory-muted">Pick a table to take or review its order. Nothing is sold until you bill it.</p>
@@ -171,18 +173,22 @@ export default function HotelWorkspace() {
           {tables.map((t) => (
             <button type="button" key={t.id} className={`hotel-table${t.openOrder ? " busy" : ""}${tableId === t.id ? " active" : ""}`} onClick={() => void pick(t)}>
               <strong>{t.name}</strong>
-              <span>{t.openOrder ? `${t.openOrder.guestName || "Guest"} · ${money(Number(t.openOrder.runningTotal))}` : `Free${t.seats ? ` · ${t.seats} ${t.seats === 1 ? "seat" : "seats"}` : ""}`}</span>
+              {t.openOrder
+                ? <><span className="ht-total">{money(Number(t.openOrder.runningTotal))}</span><span>{t.openOrder.guestName || "Guest"} · {t.openOrder.itemCount} {t.openOrder.itemCount === 1 ? "item" : "items"}</span></>
+                : <span>Free{t.seats ? ` · ${t.seats} ${t.seats === 1 ? "seat" : "seats"}` : ""}</span>}
             </button>
           ))}
           {!loading && tables.length === 0 && <p className="inventory-muted">No tables yet.{can("products.manage") ? " Add your first one below." : " Ask a manager to add tables."}</p>}
         </div>
         {can("products.manage") && (
-          <div className="hotel-row" style={{ marginTop: 14 }}>
+          <details className="hotel-manage"><summary>Add or remove tables</summary>
+          <div className="hotel-row" style={{ marginTop: 10 }}>
             <input className="inventory-search" placeholder="New table or room name (e.g. T1, Room 12)" value={newTable.name} maxLength={60} onChange={(e) => setNewTable({ ...newTable, name: e.target.value })} />
             <input className="inventory-search" style={{ maxWidth: 110 }} placeholder="Seats" inputMode="numeric" value={newTable.seats} onChange={(e) => setNewTable({ ...newTable, seats: e.target.value.replace(/\D/g, "") })} />
             <button type="button" className="pos-secondary-button" disabled={busy || !newTable.name.trim()} onClick={() => void addTable()}><Plus size={14} /> Add</button>
             {table && !table.openOrder && <button type="button" className="pos-secondary-button" onClick={() => removeTable(table)}>Remove {table.name}</button>}
           </div>
+          </details>
         )}
       </section>
 
@@ -223,7 +229,8 @@ export default function HotelWorkspace() {
             </div>
             <div className="hotel-menu">
               {shown.map((m) => (
-                <button type="button" key={m.id} className="hotel-item" disabled={!m.available || busy} onClick={() => void add(m)}>
+                <button type="button" key={m.id} className={inOrder.has(m.name) ? "hotel-item in" : "hotel-item"} disabled={!m.available || busy} onClick={() => void add(m)}>
+                  {inOrder.has(m.name) && <em className="hotel-item-n">{inOrder.get(m.name)}</em>}
                   <strong>{m.name}</strong>
                   <span>{money(Number(m.price))}{!m.available ? " · Sold out" : ""}</span>
                 </button>
@@ -232,7 +239,7 @@ export default function HotelWorkspace() {
             </div>
           </section>
 
-          <section className="inventory-panel">
+          <section className="inventory-panel hotel-order-panel" id="hotel-order-panel">
             <h2>{order.tableName}{order.guestName ? ` · ${order.guestName}` : ""}</h2>
             <p className="inventory-muted">{order.covers ? `${order.covers} guests · ` : ""}opened {new Date(order.openedAt).toLocaleTimeString("en-KE", { timeStyle: "short" })}</p>
             {live.length === 0 && <p className="inventory-muted">Tap menu items to add them.</p>}
@@ -322,6 +329,14 @@ export default function HotelWorkspace() {
             )}
           </section>
         </div>
+      )}
+
+      {order && live.length > 0 && (
+        <button type="button" className="hotel-bar" onClick={() => document.getElementById("hotel-order-panel")?.scrollIntoView({ behavior: "smooth", block: "start" })}>
+          <span>{order.tableName} · {live.length} {live.length === 1 ? "item" : "items"}</span>
+          <strong>{money(Number(order.estimatedTotal))}</strong>
+          <span className="hotel-bar-go">View order</span>
+        </button>
       )}
 
       {can("products.manage") && (

@@ -33,7 +33,11 @@ type Product = {
   isActive: boolean;
   taxClass?: string;
   isAlcohol?: boolean;
+  /** false for dishes, drinks made on order, services and memberships: no stock to run out of. */
+  tracksStock?: boolean;
 };
+
+const NO_STOCK_LIMIT = 1_000_000;
 
 type CartItem = {
   product: Product;
@@ -155,7 +159,7 @@ export default function PointOfSaleWorkspace() {
         /* older server: fall back to the product totals */
         for (const p of response.data ?? []) held.set(p.id, Number(p.stockQuantity));
       }
-      const fresh = (response.data ?? []).filter((product) => product.isActive).map((p) => ({ ...p, stockQuantity: held.get(p.id) ?? 0 }));
+      const fresh = (response.data ?? []).filter((product) => product.isActive).map((p) => ({ ...p, stockQuantity: p.tracksStock === false ? NO_STOCK_LIMIT : held.get(p.id) ?? 0 }));
       setProducts(fresh);
       saveOfflineCache(businessId, { products: fresh });
       setSelectedProductId((current) =>
@@ -891,7 +895,7 @@ export default function PointOfSaleWorkspace() {
                       <button type="button" className={qty > 0 ? "pos-tile in-cart" : "pos-tile"} disabled={saving || stock <= 0} onClick={() => addFromSearch(product.id)}>
                         {qty > 0 && <span className="pos-tile-badge">{qty}</span>}
                         <span className="pos-tile-name">{product.name}</span>
-                        <span className="pos-tile-stock">{stock <= 0 ? "Sold out" : stock <= 2 ? `Only ${stock} left` : `${stock} in stock`}</span>
+                        <span className="pos-tile-stock">{product.tracksStock === false ? "Made to order" : stock <= 0 ? "Sold out" : stock <= 2 ? `Only ${stock} left` : `${stock} in stock`}</span>
                         <strong className="pos-tile-price">{money(Number(product.sellingPrice))}</strong>
                       </button>
                       {stock > 0 && packs.filter((k) => k.productId === product.id).map((k) => (

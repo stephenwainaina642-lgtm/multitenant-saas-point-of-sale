@@ -23,6 +23,7 @@ import HardwareWorkspace from "./HardwareWorkspace";
 import BeautyWorkspace from "./BeautyWorkspace";
 import MembershipsWorkspace from "./MembershipsWorkspace";
 import DashboardHighlights, { type Highlight } from "./DashboardHighlights";
+import DashboardBestSellers from "./DashboardBestSellers";
 import PharmacyWorkspace from "./PharmacyWorkspace";
 import PayrollWorkspace from "./PayrollWorkspace";
 import VoiceAssistantPanel from "./VoiceAssistantPanel";
@@ -547,6 +548,7 @@ function App() {
           </section>
 
           <DashboardHighlights tiles={dashboard?.highlights ?? []} onOpen={setActivePage} />
+          <DashboardBestSellers onOpenReports={() => setActivePage("Reports")} />
 
           <section className="middle-grid">
             <article className="panel sales-panel">
