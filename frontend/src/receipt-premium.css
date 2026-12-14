@@ -109,3 +109,6 @@
 /* Takeaway orders say so at the top (plain, printer-safe) */
 .sale-receipt-header p.sale-receipt-takeaway { display: inline-block; margin: 6px 0 2px; padding: 3px 12px; border: 2px solid #111; font-weight: 800; letter-spacing: .14em; font-size: 13px; }
 @media print { .sale-receipt-header p.sale-receipt-takeaway { border: 1.5pt solid #000; font-size: 11pt !important; } }
+
+.sale-receipt-logo { display: block; margin: 0 auto 6px; max-width: 70%; max-height: 80px; object-fit: contain; }
+@media print { .sale-receipt-logo { filter: grayscale(1) contrast(1.6); max-height: 64px; } }

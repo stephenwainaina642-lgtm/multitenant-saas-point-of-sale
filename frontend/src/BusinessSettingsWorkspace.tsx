@@ -4,6 +4,7 @@ import { apiRequest } from "./api/client";
 import LoyaltyPanel from "./LoyaltyPanel";
 import EtimsPanel from "./EtimsPanel";
 import PaperPanel from "./PaperPanel";
+import ReceiptLogoPanel from "./ReceiptLogoPanel";
 import "./BusinessSettingsWorkspace.css";
 import { TaxRatesPanel } from "./taxRates";
 import { useNotify } from "./useNotify";
@@ -294,6 +295,8 @@ export default function BusinessSettingsWorkspace() {
             </label>
           </div>
         </section>
+
+        <ReceiptLogoPanel />
 
         <section className="settings-section">
           <div className="settings-section-heading">

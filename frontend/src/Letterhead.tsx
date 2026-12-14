@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiRequest } from "./api/client";
+import { getReceiptLogo } from "./receiptLogo";
 
 type Profile = { name: string; phone: string | null; email: string | null; address: string | null; taxPin: string | null };
 
@@ -7,6 +8,8 @@ type Profile = { name: string; phone: string | null; email: string | null; addre
 export default function Letterhead() {
   const fallback = sessionStorage.getItem("pos_business_name") || "Business";
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [logo, setLogo] = useState<string | null>(() => getReceiptLogo());
+  useEffect(() => { const f = () => setLogo(getReceiptLogo()); window.addEventListener("receipt-logo", f); return () => window.removeEventListener("receipt-logo", f); }, []);
 
   useEffect(() => {
     let active = true;
@@ -23,6 +26,7 @@ export default function Letterhead() {
 
   return (
     <>
+      {logo && <img className="sale-receipt-logo" src={logo} alt="" />}
       <p className="sale-receipt-brand">{profile?.name || fallback}</p>
       {details.length > 0 && (
         <p className="sale-receipt-contact" style={{ margin: "-4px 0 10px", fontSize: 12, color: "#59665d" }}>
