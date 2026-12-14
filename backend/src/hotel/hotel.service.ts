@@ -106,7 +106,7 @@ function formatOrder(o: LoadedOrder) {
     estimatedTotal: fromCents(base + ch.serviceCharge + ch.cateringLevy),
     items: o.items.map((i) => ({
       id: i.publicId, name: i.name, unitPrice: dec(i.unitPrice), quantity: dec(i.quantity), addons: addonList(i.addons),
-      note: i.note, sentAt: i.sentAt, voidedAt: i.voidedAt, voidReason: i.voidReason, lineTotal: fromCents(lineCents(i)),
+      note: i.note, sentAt: i.sentAt, readyAt: i.readyAt, voidedAt: i.voidedAt, voidReason: i.voidReason, lineTotal: fromCents(lineCents(i)),
       billedReceipt: i.sale?.receiptNumber ?? null,
     })),
   };
@@ -392,4 +392,55 @@ async function resolveAddons(businessId: bigint, raw: unknown): Promise<Addon[]>
   const rows = await prisma.menuAddon.findMany({ where: { businessId, isActive: true, publicId: { in: ids } }, orderBy: { name: "asc" } });
   if (rows.length !== ids.length) throw new AppError(404, "An add-on was not found");
   return rows.map((a) => ({ name: a.name, price: dec(a.price) }));
+}
+
+
+/** What the kitchen still has to cook (sent, not ready), oldest order first, plus what became ready in the last 30 minutes. Read-only. */
+export async function kitchenBoard(businessId: bigint, branchId: bigint) {
+  type Row = { order: string; table: string; guest: string | null; item: string; name: string; qty: string; note: string | null; addons: unknown; sent_at: Date; ready_at: Date | null };
+  const rows = await prisma.$queryRaw<Row[]>`
+    select o.public_id::text as "order", t.name as "table", o.guest_name as guest, i.public_id::text as item, i.name, i.quantity::text as qty, i.note, i.addons, i.sent_at, i.ready_at
+      from table_order_items i
+      join table_orders o on o.id = i.order_id
+      join dining_tables t on t.id = o.table_id
+     where i.business_id = ${businessId} and t.branch_id = ${branchId}
+       and i.sent_at is not null and i.voided_at is null
+       and i.sent_at > now() - interval '12 hours'
+       and (o.status = 'open' or (o.status = 'billed' and i.sent_at > now() - interval '20 minutes'))
+       and (i.ready_at is null or i.ready_at > now() - interval '30 minutes')
+     order by i.sent_at asc, i.id asc`;
+  const orders = new Map<string, { id: string; table: string; guest: string | null; sentAt: Date; items: { id: string; name: string; quantity: string; note: string | null; addons: string[]; readyAt: Date | null }[] }>();
+  for (const r of rows) {
+    const o = orders.get(r.order) ?? { id: r.order, table: r.table, guest: r.guest, sentAt: r.sent_at, items: [] };
+    o.items.push({ id: r.item, name: r.name, quantity: String(Number(r.qty)), note: r.note, addons: addonList(r.addons).map((a) => a.name), readyAt: r.ready_at });
+    orders.set(r.order, o);
+  }
+  const all = [...orders.values()];
+  return { waiting: all.filter((o) => o.items.some((i) => !i.readyAt)), ready: all.filter((o) => o.items.every((i) => i.readyAt)).reverse() };
+}
+
+/** Marks every sent, not-yet-ready line of the order ready (or just one line). */
+export async function markReady(businessId: bigint, orderIdText: string, itemIdText?: string) {
+  const order = requirePublicId(orderIdText, "Invalid order");
+  const item = itemIdText ? requirePublicId(itemIdText, "Invalid item") : null;
+  const n = await prisma.$executeRaw`
+    update table_order_items i set ready_at = now()
+      from table_orders o
+     where o.id = i.order_id and o.public_id = ${order}::uuid and o.business_id = ${businessId} and i.business_id = ${businessId}
+       and i.sent_at is not null and i.ready_at is null and i.voided_at is null
+       and (${item}::uuid is null or i.public_id = ${item}::uuid)`;
+  if (n === 0) throw new AppError(409, "Nothing is waiting in the kitchen for this order");
+  return { ready: n };
+}
+
+/** Takes a mistaken "ready" back, only within 30 minutes. */
+export async function undoReady(businessId: bigint, orderIdText: string) {
+  const order = requirePublicId(orderIdText, "Invalid order");
+  const n = await prisma.$executeRaw`
+    update table_order_items i set ready_at = null
+      from table_orders o
+     where o.id = i.order_id and o.public_id = ${order}::uuid and o.business_id = ${businessId} and i.business_id = ${businessId}
+       and i.ready_at > now() - interval '30 minutes' and i.voided_at is null`;
+  if (n === 0) throw new AppError(409, "There is nothing recently marked ready to take back");
+  return { undone: n };
 }

@@ -1173,6 +1173,8 @@ model TableOrderItem {
   quantity   Decimal   @db.Decimal(12, 3)
   note       String?   @db.VarChar(200)
   sentAt     DateTime? @map("sent_at") @db.Timestamptz(6)
+  /// When the kitchen marked this sent line ready to serve.
+  readyAt    DateTime? @map("ready_at") @db.Timestamptz(6)
   voidedAt   DateTime? @map("voided_at") @db.Timestamptz(6)
   voidReason String?   @map("void_reason") @db.VarChar(200)
   /// Add-ons chosen for this line, [{name, price}] copied when it was added.

@@ -3,6 +3,7 @@ import { Printer, Plus, Send, Trash2, UtensilsCrossed } from "lucide-react";
 import { apiRequest } from "./api/client";
 import { can } from "./permissions";
 import RecipesPanel from "./RecipesPanel";
+import KitchenBoard from "./KitchenBoard";
 import { notify } from "./toast";
 import { money } from "./money";
 import { mpesaCodeError, normalizeMpesaCode } from "./mpesa";
@@ -12,7 +13,7 @@ import "./hotel.css";
 type TableRow = { id: string; name: string; seats: number | null; openOrder: null | { id: string; guestName: string | null; covers: number | null; openedAt: string; itemCount: number; runningTotal: string } };
 type MenuItem = { id: string; name: string; description: string | null; price: string; available: boolean; madeToOrder: boolean; unit: string; category: string };
 type Addon = { id: string; name: string; price: string };
-type OrderItem = { id: string; name: string; addons: { name: string; price: string }[]; unitPrice: string; quantity: string; note: string | null; sentAt: string | null; voidedAt: string | null; voidReason: string | null; lineTotal: string; billedReceipt: string | null };
+type OrderItem = { id: string; name: string; addons: { name: string; price: string }[]; unitPrice: string; quantity: string; note: string | null; sentAt: string | null; readyAt?: string | null; voidedAt: string | null; voidReason: string | null; lineTotal: string; billedReceipt: string | null };
 type Order = { id: string; status: string; tableName: string; guestName: string | null; covers: number | null; openedAt: string; runningTotal: string; serviceChargeRate: string; cateringLevyRate: string; serviceCharge: string; cateringLevy: string; estimatedTotal: string; items: OrderItem[] };
 type InHouse = { id: string; roomName: string; guestName: string; guestPhone: string | null; creditLimit: string; owed: string };
 type Sale = { id: string; receiptNumber: string; subtotal: string; discount: string; tax: string; total: string; amountPaid: string; balanceDue: string; pricesIncludeVat: boolean };
@@ -53,6 +54,7 @@ export default function HotelWorkspace() {
   const [rates, setRates] = useState({ serviceChargeRate: "0.00", cateringLevyRate: "0.00" });
   const [rateForm, setRateForm] = useState({ service: "", levy: "" });
   const [newAddon, setNewAddon] = useState({ name: "", price: "" });
+  const [view, setView] = useState<"tables" | "kitchen">("tables");
   const [ticket, setTicket] = useState<{ table: string; at: string; lines: { name: string; quantity: string; note: string | null; addons: string[] }[] } | null>(null);
 
   const loadTables = useCallback(async () => {
@@ -164,8 +166,17 @@ export default function HotelWorkspace() {
     });
   }
 
+  const switcher = (
+    <div className="hotel-switch" role="group" aria-label="Screen">
+      <button type="button" aria-pressed={view === "tables"} onClick={() => setView("tables")}>Tables</button>
+      <button type="button" aria-pressed={view === "kitchen"} onClick={() => setView("kitchen")}>Kitchen</button>
+    </div>
+  );
+  if (view === "kitchen") return <div className="hotel">{switcher}<KitchenBoard /></div>;
+
   return (
     <div className={order && live.length > 0 ? "hotel has-bar" : "hotel"}>
+      {switcher}
       <section className="inventory-panel">
         <h2><UtensilsCrossed size={18} style={{ verticalAlign: -3, marginRight: 6 }} />Tables</h2>
         <p className="inventory-muted">Pick a table to take or review its order. Nothing is sold until you bill it.</p>
@@ -249,7 +260,7 @@ export default function HotelWorkspace() {
                   <div>
                     <strong>{Number(i.quantity)} × {i.name}</strong>
                     {i.addons.length > 0 && <div className="inventory-muted" style={{ margin: 0 }}>+ {i.addons.map((a) => a.name).join(", ")}</div>}
-                    <div className="inventory-muted" style={{ margin: 0 }}>{i.voidedAt ? `Removed: ${i.voidReason}` : i.billedReceipt ? `Paid · receipt ${i.billedReceipt}` : i.sentAt ? "Sent to kitchen" : "Not sent yet"}{i.note ? ` · ${i.note}` : ""}</div>
+                    <div className="inventory-muted" style={{ margin: 0 }}>{i.voidedAt ? `Removed: ${i.voidReason}` : i.billedReceipt ? `Paid · receipt ${i.billedReceipt}` : i.readyAt ? "Ready to serve" : i.sentAt ? "Sent to kitchen" : "Not sent yet"}{i.note ? ` · ${i.note}` : ""}</div>
                   </div>
                   <div className="hotel-line-right">
                     <span>{money(Number(i.lineTotal))}</span>

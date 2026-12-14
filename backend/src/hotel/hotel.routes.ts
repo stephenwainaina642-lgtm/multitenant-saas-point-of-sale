@@ -36,6 +36,10 @@ router.get("/orders/:id", requirePermission("sales.create"), wrap((r) => hotel.g
 router.post("/orders/:id/items", requirePermission("sales.create"), wrap((r) => hotel.addItem(r.businessId!, id(r), r.body ?? {}), 201));
 router.put("/orders/:id/items/:itemId", requirePermission("sales.create"), wrap((r) => hotel.setItemQuantity(r.businessId!, id(r), id(r, "itemId"), r.body ?? {})));
 router.delete("/orders/:id/items/:itemId", requirePermission("sales.create"), wrap((r) => hotel.removeItem(r.businessId!, id(r), id(r, "itemId"), r.body ?? {})));
+router.get("/kitchen", requirePermission("sales.create"), wrap((r) => hotel.kitchenBoard(r.businessId!, r.branchId!)));
+router.post("/kitchen/orders/:id/ready", requirePermission("sales.create"), wrap((r) => hotel.markReady(r.businessId!, id(r))));
+router.post("/kitchen/orders/:id/items/:itemId/ready", requirePermission("sales.create"), wrap((r) => hotel.markReady(r.businessId!, id(r), id(r, "itemId"))));
+router.post("/kitchen/orders/:id/undo", requirePermission("sales.create"), wrap((r) => hotel.undoReady(r.businessId!, id(r))));
 router.post("/orders/:id/send", requirePermission("sales.create"), wrap((r) => hotel.sendToKitchen(r.businessId!, id(r))));
 router.post("/orders/:id/cancel", requirePermission("sales.create"), wrap((r) => hotel.cancelOrder(r.businessId!, id(r), r.body ?? {})));
 // Charging a bill to a guest's room needs its own permission on top of the till permission.
