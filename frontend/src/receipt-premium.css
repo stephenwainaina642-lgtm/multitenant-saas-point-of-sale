@@ -105,3 +105,7 @@
 .sale-receipt-paid span { font-size: 14px !important; font-weight: 800; }
 .receipt-wa { text-decoration: none; display: inline-flex; align-items: center; }
 @media print { .receipt-wa { display: none !important; } .sale-receipt-totals .sale-receipt-paid { border: 1.5pt solid #000; font-size: 11pt !important; } }
+
+/* Takeaway orders say so at the top (plain, printer-safe) */
+.sale-receipt-header p.sale-receipt-takeaway { display: inline-block; margin: 6px 0 2px; padding: 3px 12px; border: 2px solid #111; font-weight: 800; letter-spacing: .14em; font-size: 13px; }
+@media print { .sale-receipt-header p.sale-receipt-takeaway { border: 1.5pt solid #000; font-size: 11pt !important; } }

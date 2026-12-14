@@ -24,6 +24,7 @@ import BeautyWorkspace from "./BeautyWorkspace";
 import MembershipsWorkspace from "./MembershipsWorkspace";
 import DashboardHighlights, { type Highlight } from "./DashboardHighlights";
 import DashboardBestSellers from "./DashboardBestSellers";
+import HelpChat from "./HelpChat";
 import PharmacyWorkspace from "./PharmacyWorkspace";
 import PayrollWorkspace from "./PayrollWorkspace";
 import VoiceAssistantPanel from "./VoiceAssistantPanel";
@@ -390,6 +391,7 @@ function App() {
           </div>
           <div className="topbar-actions">
             <SyncBadge />
+            <HelpChat />
             <button type="button" className="topbar-signout" onClick={signOut}>Sign out</button>
             <div className="system-status"><span style={dashboardError ? { background: "#d9534f" } : undefined}></span> {dashboardError ? "Connection problem" : "Connected"}</div>
             <button className="icon-button notification-button" aria-label="Notifications" onClick={() => (lowStockCount > 0 ? notify.info(`${lowStockCount} product${lowStockCount === 1 ? "" : "s"} need restocking.`) : notify.success("Nothing needs restocking."))}><Bell size={17} /></button>

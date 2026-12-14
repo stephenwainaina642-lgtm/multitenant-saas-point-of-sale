@@ -61,7 +61,12 @@ const BUILDERS: Builder[] = [
     module: "tables", anyOf: ["sales.create"],
     async build(s) {
       const r = await one(prisma.$queryRaw<{ n: number }[]>`select count(*)::int as n from table_orders where business_id = ${s.businessId} and status = 'open'`);
-      return [{ id: "tb-open", module: "tables", label: "Open orders", value: r.n, format: "number", tone: "info", page: "Tables & Orders", note: r.n ? "Tables still to be billed" : "No open tables" }];
+      // A table whose name says takeaway (Takeaway, Takeaway 2, Take away) marks its bills as packed to go.
+      const t = await one(prisma.$queryRawUnsafe<{ n: number; total: number }[]>(`select count(*)::int as n, coalesce(sum(total), 0)::float as total from sales where business_id = $1 and status = 'completed' and (sale_date at time zone 'Africa/Nairobi')::date = ${TODAY} and notes ~* 'take[- ]?away'`, s.businessId));
+      return [
+        { id: "tb-open", module: "tables", label: "Open orders", value: r.n, format: "number", tone: "info", page: "Tables & Orders", note: r.n ? "Tables still to be billed" : "No open tables" },
+        { id: "tb-takeaway", module: "tables", label: "Takeaway today", value: t.total, format: "money", tone: "info", page: "Sales", note: t.n === 0 ? "No takeaway orders yet" : `${plural(t.n, "order")} packed to go` },
+      ];
     },
   },
   {

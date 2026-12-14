@@ -7,12 +7,22 @@ import { requirePermission } from "../auth/permissions.js";
 import { AppError } from "../lib/errors.js";
 import { ask } from "./assistant.js";
 import { createKey, listKeys, revokeKey, voiceAsk } from "./voice-keys.js";
+import { chatStarters, helpChat } from "./help-chat.js";
 
 const router = Router();
 router.post("/ask", authenticate, requireBusinessAccess, requirePermission("reports.view"), async (req: BusinessRequest, res: Response, next: NextFunction) => {
   try { res.json({ success: true, data: await ask(req.businessId!, req.body?.question) }); }
   catch (e) { if (e instanceof AppError) return res.status(e.status).json({ success: false, message: e.message }); next(e); }
 });
+
+// The help assistant inside the app: any signed-in person, read-only. It explains the system and answers follow-up questions.
+router.post("/chat", authenticate, requireBusinessAccess, (req: BusinessRequest, res: Response, next: NextFunction) => {
+  helpChat(
+    { businessId: req.businessId!, userId: BigInt(req.user!.userId), modules: new Set(req.businessModules ?? []), perms: req.permissions ?? new Set(), branchId: req.branchId ?? null },
+    req.body?.message, { reset: req.body?.reset === true, lang: req.body?.lang },
+  ).then((data) => res.json({ success: true, data })).catch((e) => (e instanceof AppError ? res.status(e.status).json({ success: false, message: e.message }) : next(e)));
+});
+router.get("/chat/starters", authenticate, requireBusinessAccess, (_req, res) => { res.json({ success: true, data: chatStarters() }); });
 
 const fail = (res: Response, next: NextFunction) => (e: unknown) => (e instanceof AppError ? res.status(e.status).json({ success: false, message: e.message }) : next(e));
 const mine = [authenticate, requireBusinessAccess, requirePermission("reports.view")];

@@ -25,7 +25,7 @@ export async function usageToday(businessId: bigint) {
   return { today: r?.q ?? 0, limit: dailyLimit() };
 }
 /** Takes one question from today's allowance. False when it is used up. */
-async function takeQuestion(businessId: bigint): Promise<boolean> {
+export async function takeQuestion(businessId: bigint): Promise<boolean> {
   const limit = dailyLimit();
   const rows = await prisma.$queryRaw<{ questions: number }[]>`
     insert into assistant_usage (business_id, usage_date, questions) values (${businessId}, (now() at time zone 'Africa/Nairobi')::date, 1)

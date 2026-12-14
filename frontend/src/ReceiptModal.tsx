@@ -76,6 +76,7 @@ export default function ReceiptModal({ receipt, onClose }: { receipt: ReceiptDat
             <Letterhead />
             <h1>SALES RECEIPT</h1>
             <p className="sale-receipt-number">{receipt.receiptNumber ?? "Saving… number appears when saved"}</p>
+            {/take[- ]?away/i.test(receipt.notes ?? "") && <p className="sale-receipt-takeaway">TAKEAWAY · PACKED TO GO</p>}
             <p>{Number.isNaN(when.getTime()) ? "" : when.toLocaleString("en-KE", { dateStyle: "medium", timeStyle: "short" })}</p>
           </header>
           <div className="sale-receipt-customer">
