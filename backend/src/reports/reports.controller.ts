@@ -4,7 +4,7 @@ import prisma from "../lib/prisma.js";
 import { isPublicId } from "../lib/public-id.js";
 import { isValidTimeZone, nextDay, startOfDay } from "../lib/timezone.js";
 import { getBusinessReports } from "./reports.service.js";
-import { getInsights } from "./insights.service.js";
+import { getBusyHours, getInsights } from "./insights.service.js";
 import { getVatReport } from "./vat-report.service.js";
 
 type Range = { startDate: Date; endDateExclusive: Date; timeZone: string };
@@ -110,5 +110,13 @@ export async function getInsightsController(req: BusinessRequest, res: Response)
     return Math.min(Math.max(n, min), max);
   };
   const data = await getInsights(String(req.businessId), num(req.query.days, 7, 365, 30), num(req.query.deadDays, 14, 365, 60));
+  res.json({ success: true, data });
+}
+
+export async function getBusyHoursController(req: BusinessRequest, res: Response) {
+  if (!req.businessId) return res.status(400).json({ success: false, message: "Business context is required" });
+  const range = await readRange(req, res);
+  if (!range) return;
+  const data = await getBusyHours(String(req.businessId), range.startDate, range.endDateExclusive, range.timeZone);
   res.json({ success: true, data });
 }

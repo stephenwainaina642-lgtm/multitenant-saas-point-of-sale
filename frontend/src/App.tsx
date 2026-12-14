@@ -24,6 +24,7 @@ import BeautyWorkspace from "./BeautyWorkspace";
 import MembershipsWorkspace from "./MembershipsWorkspace";
 import DashboardHighlights, { type Highlight } from "./DashboardHighlights";
 import DashboardBestSellers from "./DashboardBestSellers";
+import DashboardBusyHours from "./DashboardBusyHours";
 import HelpChat from "./HelpChat";
 import PharmacyWorkspace from "./PharmacyWorkspace";
 import PayrollWorkspace from "./PayrollWorkspace";
@@ -551,6 +552,7 @@ function App() {
 
           <DashboardHighlights tiles={dashboard?.highlights ?? []} onOpen={setActivePage} />
           <DashboardBestSellers onOpenReports={() => setActivePage("Reports")} />
+          <DashboardBusyHours />
 
           <section className="middle-grid">
             <article className="panel sales-panel">

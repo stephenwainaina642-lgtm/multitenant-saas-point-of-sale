@@ -57,3 +57,20 @@ export async function getInsights(businessId: string, days: number, deadDays: nu
 
   return { days, deadDays, coverDays: COVER_DAYS, warnDays: WARN_DAYS, productsAnalysed: items.length, reorder, fast, dead, topProfit, lowMargin };
 }
+
+/** Sales per hour of the day (business-local time) over a date range: when the shop is busiest. Completed sales only. Read-only. */
+export async function getBusyHours(businessId: string, start: Date, endExclusive: Date, timeZone: string) {
+  const rows = await prisma.$queryRaw<{ hour: number; sales: number; total: number }[]>`
+    select extract(hour from s.sale_date at time zone ${timeZone})::int as hour,
+           count(*)::int as sales,
+           coalesce(sum(s.total), 0)::float8 as total
+      from sales s
+     where s.business_id = ${BigInt(businessId)} and s.status = 'completed'
+       and s.sale_date >= ${start} and s.sale_date < ${endExclusive}
+     group by 1 order by 1`;
+  const byHour = new Map(rows.map((r) => [r.hour, r]));
+  const hours = Array.from({ length: 24 }, (_, h) => ({ hour: h, sales: byHour.get(h)?.sales ?? 0, total: round(byHour.get(h)?.total ?? 0) }));
+  const days = Math.max(1, Math.round((endExclusive.getTime() - start.getTime()) / 86_400_000));
+  const busiest = hours.reduce((a, b) => (b.total > a.total ? b : a), hours[0]!);
+  return { hours, days, busiest: busiest.total > 0 ? busiest.hour : null, totalSales: hours.reduce((n, h) => n + h.sales, 0) };
+}
