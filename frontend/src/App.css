@@ -2228,3 +2228,29 @@ td { font-size: 13px; line-height: 1.45; }
   td { font-size: 14px; }
   .panel { padding: 16px !important; }
 }
+
+/* Products: the product list comes first; the spreadsheet and label tools fold away until needed. */
+.products-tools { background: #fff; border: 1px solid #cfd9d3; border-radius: 14px; }
+.products-tools > summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 18px; }
+.products-tools > summary::-webkit-details-marker { display: none; }
+.products-tools > summary strong { color: #0f3d2a; font-size: 15px; }
+.products-tools > summary span { color: #4f6257; font-size: 13px; }
+.products-tools > summary::after { content: "Show"; color: #0f5c3a; font-weight: 700; font-size: 13px; border: 1px solid #1f7a4d; border-radius: 999px; padding: 4px 14px; }
+.products-tools[open] > summary::after { content: "Hide"; }
+.products-tools > summary:focus-visible { outline: 3px solid #1d8a57; outline-offset: 2px; border-radius: 14px; }
+.products-tools-body { display: grid; gap: 14px; padding: 0 14px 14px; }
+
+/* Sales history: pin the receipt button only on narrow screens, so no column is hidden on a laptop. */
+.sales-history-table { min-width: 940px; }
+.sales-history-table th, .sales-history-table td { padding-left: 12px; padding-right: 12px; }
+@media (min-width: 1100px) {
+  .sales-history-panel .sales-history-table td:last-child, .sales-history-panel .sales-history-table th:last-child { position: static; box-shadow: none; }
+}
+@media (min-width: 1100px) {
+  .sales-history-table { min-width: 0; }
+  .sales-history-table th, .sales-history-table td { padding-left: 9px; padding-right: 9px; }
+  .sales-history-table td:nth-child(2) { white-space: normal; min-width: 96px; }
+}
+@media (min-width: 1100px) and (max-width: 1500px) {
+  .sales-history-table th:nth-child(3), .sales-history-table td:nth-child(3) { display: none; }
+}

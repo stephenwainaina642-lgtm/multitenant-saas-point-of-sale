@@ -382,10 +382,18 @@ export default function ProductsWorkspace() {
           <option key={unit} value={unit} />
         ))}
       </datalist>
-      <CategoriesPanel categories={categories} starter={starter} onChanged={categoriesChanged} />
-      {can("products.manage") && <ImportPanel kind="products" onImported={() => void loadProducts()} />}
-      {can("products.manage") && <ImportPanel kind="prices" existing={products} onImported={() => void loadProducts()} />}
-      {can("products.manage") && <LabelsPanel products={products} onChanged={() => void loadProducts()} />}
+      <details className="products-tools">
+        <summary>
+          <strong>Categories, import, price updates and labels</strong>
+          <span>{categories.length} {categories.length === 1 ? "category" : "categories"}{can("products.manage") ? " · CSV tools · price labels" : ""}</span>
+        </summary>
+        <div className="products-tools-body">
+          <CategoriesPanel categories={categories} starter={starter} onChanged={categoriesChanged} />
+          {can("products.manage") && <ImportPanel kind="products" onImported={() => void loadProducts()} />}
+          {can("products.manage") && <ImportPanel kind="prices" existing={products} onImported={() => void loadProducts()} />}
+          {can("products.manage") && <LabelsPanel products={products} onChanged={() => void loadProducts()} />}
+        </div>
+      </details>
       <article className="panel" style={{ padding: 24 }}>
         <div className="panel-heading">
           <div>
